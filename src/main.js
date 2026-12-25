@@ -64,6 +64,7 @@ function openChooser() {
   creativeSocials.classList.add('is-hidden');
   arrivalWhisper.classList.add('is-hidden');
   mobileIdentity?.classList.add('is-hidden');
+  world.setChooserFraming(true);
   chooser.classList.remove('is-hidden');
 }
 
@@ -75,6 +76,7 @@ function enterProfessionalMode() {
   story.close({ notify: false });
   world.clearHover();
   world.setPointsVisible(false);
+  world.setChooserFraming(false);
   chooser.classList.add('is-hidden');
   creativeSocials.classList.add('is-hidden');
   arrivalWhisper.classList.add('is-hidden');

@@ -72,24 +72,43 @@
         </div>
       </div>
 
-      <!-- Dual-Portal Cinematic Opening Chooser -->
+      <!-- Dual-Portal Editorial Opening Chooser -->
       <div id="view-chooser" class="view-chooser" role="dialog" aria-modal="true" aria-label="Choose portfolio view">
-        <div class="chooser-pane chooser-pro" id="choose-pro" role="button" tabindex="0">
+        <header class="chooser-header">
+          <div class="chooser-brand">
+            <span class="chooser-monogram" aria-hidden="true">PV</span>
+            <span class="chooser-name">Prince Vyas</span>
+          </div>
+          <span class="chooser-meta">Computer Engineering &nbsp;·&nbsp; Applied AI &nbsp;·&nbsp; Pune, IN</span>
+        </header>
+
+        <div class="chooser-pane chooser-pro" id="choose-pro" role="button" tabindex="0" aria-label="Open Professional View">
           <div class="chooser-bg chooser-pro-bg"></div>
+          <div class="chooser-stage">
+            <div class="chooser-preview-frame" aria-hidden="true">
+              <div class="chooser-preview-chrome">
+                <span class="chrome-dots"><i></i><i></i><i></i></span>
+                <span class="chrome-url">princevyas.vercel.app / pro</span>
+              </div>
+              <img src="./media/pro-preview.png" alt="" class="chooser-preview-img" />
+            </div>
+          </div>
           <div class="chooser-copy">
-            <span class="chooser-eyebrow">01 · ORIGINAL PORTFOLIO</span>
+            <span class="chooser-eyebrow"><i class="eyebrow-dot dot-emerald" aria-hidden="true"></i>01 &nbsp;·&nbsp; Editorial</span>
             <h2>Professional View</h2>
-            <p>The exact preserved main portfolio — dark/light mode, interactive dot field, case studies, benchmarks, certifications, command palette, and contact form.</p>
-            <span class="chooser-cta">Open Professional View <span>→</span></span>
+            <p>Structured case studies, verified benchmarks, credentials, and dark / light mode.</p>
+            <span class="chooser-cta chooser-cta-solid">Open Professional View <span class="cta-arrow" aria-hidden="true">→</span></span>
           </div>
         </div>
-        <div class="chooser-pane chooser-creative" id="choose-creative" role="button" tabindex="0">
+
+        <div class="chooser-pane chooser-creative" id="choose-creative" role="button" tabindex="0" aria-label="Enter Creative 3D World">
           <div class="chooser-bg chooser-creative-bg"></div>
+          <div class="chooser-stage chooser-stage-3d" aria-hidden="true"></div>
           <div class="chooser-copy">
-            <span class="chooser-eyebrow">02 · INTERACTIVE 3D WORLD</span>
-            <h2>Creative View</h2>
-            <p>Sakura Isles — a floating pink cherry-blossom island carried aloft by a silk hot-air balloon in golden rain, with sculpted wildlife, waterfalls, and zoom-in chapters.</p>
-            <span class="chooser-cta">Enter Creative 3D World <span>→</span></span>
+            <span class="chooser-eyebrow"><i class="eyebrow-dot dot-blush" aria-hidden="true"></i>02 &nbsp;·&nbsp; Interactive 3D</span>
+            <h2>Creative World</h2>
+            <p>Sakura Isles — an explorable floating island built with Three.js and ambient audio.</p>
+            <span class="chooser-cta chooser-cta-glass">Enter 3D World <span class="cta-arrow" aria-hidden="true">→</span></span>
           </div>
         </div>
       </div>

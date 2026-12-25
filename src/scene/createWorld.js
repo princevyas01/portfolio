@@ -1490,8 +1490,40 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
     }
   }
 
-  // Start gracefully at the wide hero view; trigger full arrival flight when entering Creative View!
-  flyTo('home', 0.01);
+  // Start gracefully with full balloon + island framed inside the right chooser pane!
+  let chooserFraming = true;
+  function applyChooserCameraView() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (!chooserFraming) {
+      camera.clearViewOffset();
+      return;
+    }
+    if (w > 760) {
+      // Shift scene center into middle of right pane & lift cleanly above lower copy block
+      camera.setViewOffset(w, h, -w * 0.25, h * 0.145, w, h);
+    } else {
+      // Mobile stacked layout: frame island cleanly in upper band of bottom pane above copy
+      camera.setViewOffset(w, h, 0, -h * 0.135, w, h);
+    }
+  }
+  function getChooserPose() {
+    const w = window.innerWidth;
+    const base = CAMERA_CONFIG.presets.home;
+    const target = base.target.clone();
+    // Stay within controls.maxDistance (215) while widening mobile FOV slightly so full balloon fits
+    const distScale = w > 760 ? 1.56 : 1.58;
+    const fov = w > 760 ? base.fov : 48;
+    const pos = target.clone().add(base.pos.clone().sub(target).multiplyScalar(distScale));
+    return { pos, target, fov };
+  }
+  const cPose0 = getChooserPose();
+  camera.position.copy(cPose0.pos);
+  controls.target.copy(cPose0.target);
+  camera.fov = cPose0.fov;
+  applyChooserCameraView();
+  camera.updateProjectionMatrix();
+  controls.update();
 
   const timer = new Timer();
   timer.connect(document);
@@ -1736,8 +1768,15 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
     const mobile = window.innerWidth < 700;
     const dprCap = mobile ? PIPELINE_CONFIG.maxDprMobile : PIPELINE_CONFIG.maxDprDesktop;
     camera.aspect = window.innerWidth / window.innerHeight;
+    applyChooserCameraView();
     camera.updateProjectionMatrix();
     pipeline.setSize(window.innerWidth, window.innerHeight, dprCap);
+    if (chooserFraming && !flyGoal) {
+      const cp = getChooserPose();
+      camera.position.copy(cp.pos);
+      controls.target.copy(cp.target);
+      controls.update();
+    }
   }
   window.addEventListener('resize', resize);
 
@@ -1748,7 +1787,23 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
     clearFocusedSpot() { setFocusedSpot(null); },
     clearHover,
     selectHotspot,
+    setChooserFraming(active) {
+      chooserFraming = Boolean(active);
+      applyChooserCameraView();
+      if (chooserFraming) {
+        const cp = getChooserPose();
+        camera.position.copy(cp.pos);
+        controls.target.copy(cp.target);
+        camera.fov = cp.fov;
+        camera.updateProjectionMatrix();
+        controls.update();
+      } else {
+        camera.updateProjectionMatrix();
+      }
+    },
     enterCreative() {
+      chooserFraming = false;
+      camera.clearViewOffset();
       pointsVisible = true;
       const arr = responsivePreset('arrival');
       camera.position.copy(arr.pos);
