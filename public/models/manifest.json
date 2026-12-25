@@ -1,0 +1,4 @@
+{
+  "note": "Add downloaded .glb filenames from ASSETS.md here so wildlifeSystem loads them via GLTFLoader + SkeletonUtils.clone + AnimationMixer without 404 console errors when absent.",
+  "available": []
+}
