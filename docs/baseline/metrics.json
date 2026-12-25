@@ -1,0 +1,89 @@
+{
+  "desktopStats": {
+    "renderer": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "isWebGL2": true,
+    "fps": 58.1,
+    "avgFrameMs": 17.2,
+    "drawCallsPerFrame": 1538,
+    "trianglesPerFrame": 222470,
+    "linesPerFrame": 780,
+    "samples": 15,
+    "drawSamples": 10
+  },
+  "mobileStats": {
+    "renderer": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "isWebGL2": true,
+    "fps": 75.1,
+    "avgFrameMs": 13.3,
+    "drawCallsPerFrame": 1546,
+    "trianglesPerFrame": 222770,
+    "linesPerFrame": 780,
+    "samples": 15,
+    "drawSamples": 10
+  },
+  "hotspots": [
+    {
+      "label": "Prince Vyas \u00b7 Sky Balloon",
+      "visibility": "visible",
+      "transform": "translate3d(715.4px, 287.2px, 0px) translate(-50%, -50%)"
+    },
+    {
+      "label": "Projects \u00b7 9 Case Studies",
+      "visibility": "visible",
+      "transform": "translate3d(762.6px, 649.1px, 0px) translate(-50%, -50%)"
+    },
+    {
+      "label": "About \u00b7 Torii Gate",
+      "visibility": "visible",
+      "transform": "translate3d(559.4px, 625.6px, 0px) translate(-50%, -50%)"
+    },
+    {
+      "label": "Journey \u00b7 Waterfalls & Pond",
+      "visibility": "visible",
+      "transform": "translate3d(705.5px, 613.8px, 0px) translate(-50%, -50%)"
+    },
+    {
+      "label": "Toolkit \u00b7 Pagoda",
+      "visibility": "visible",
+      "transform": "translate3d(872.6px, 621.6px, 0px) translate(-50%, -50%)"
+    },
+    {
+      "label": "Milestones \u00b7 10 Credentials",
+      "visibility": "visible",
+      "transform": "translate3d(555.2px, 640.2px, 0px) translate(-50%, -50%)"
+    },
+    {
+      "label": "Contact \u00b7 Timber Bridge",
+      "visibility": "visible",
+      "transform": "translate3d(827.1px, 663.2px, 0px) translate(-50%, -50%)"
+    }
+  ],
+  "consoleMessages": [
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "mobile:debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "mobile:debug",
+      "text": "[vite] connected."
+    }
+  ],
+  "pageErrors": [],
+  "failedRequests": []
+}
