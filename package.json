@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build && npm --prefix pro-app ci --include=dev --ignore-scripts --no-audit --no-fund && npm --prefix pro-app run build",
+    "build": "vite build && npm --prefix pro-app install --include=dev --ignore-scripts --no-audit --no-fund && npm --prefix pro-app run build",
     "check": "node --check src/main.js && node --check src/scene/createWorld.js && node --check src/ui/panels.js && node --check src/audio/ambientMusic.js && node --check src/data/portfolio.js && node scripts/validate-project.mjs",
     "preview": "vite preview --host 0.0.0.0"
   },
