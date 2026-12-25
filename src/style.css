@@ -22,7 +22,11 @@
 html, body, #app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 body { min-width: 320px; background: #61524a; }
 button, a { font: inherit; color: inherit; }
-#app { position: relative; isolation: isolate; background: #6a5b52; }
+#app {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(180deg, #5e5052 0%, #8f7468 48%, #47363a 100%);
+}
 #world { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; cursor: grab; touch-action: none; }
 #world:active { cursor: grabbing; }
 
@@ -250,7 +254,7 @@ button, a { font: inherit; color: inherit; }
 .dot-blush { background: #ffc8dc; box-shadow: 0 0 8px rgba(255, 200, 220, 0.75); }
 
 .chooser-copy h2 {
-  margin: 0 0 10px;
+  margin: 0 0 22px;
   font-family: 'Segoe UI Variable', 'Inter', 'Segoe UI', system-ui, sans-serif;
   font-size: clamp(30px, 3.2vw, 44px);
   font-weight: 650;
@@ -402,55 +406,6 @@ button, a { font: inherit; color: inherit; }
   content: '  ·  Click dot to open';
   color: var(--blush);
   font-style: italic;
-}
-
-/* LoadingManager progress overlay */
-.loading-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 45;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(circle at 50% 45%, #49383c 0%, #24191e 100%);
-  transition: opacity 0.6s ease, visibility 0.6s ease;
-}
-.loading-overlay.is-done {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-.loading-inner {
-  width: min(260px, 72vw);
-  text-align: center;
-}
-.loading-eyebrow {
-  display: block;
-  font-family: var(--serif);
-  font-size: 13px;
-  letter-spacing: 0.28em;
-  color: var(--parchment);
-  margin-bottom: 14px;
-}
-.loading-bar-track {
-  width: 100%;
-  height: 2px;
-  border-radius: 999px;
-  background: rgba(255, 232, 220, 0.2);
-  overflow: hidden;
-}
-.loading-bar-fill {
-  width: 0%;
-  height: 100%;
-  background: linear-gradient(90deg, var(--gold), var(--blush));
-  transition: width 0.2s ease;
-}
-.loading-pct {
-  display: block;
-  margin-top: 10px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  color: var(--gold);
 }
 
 /* ==================== TOP-RIGHT MINIMAL SOCIALS (CREATIVE VIEW) ==================== */
@@ -733,7 +688,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blush); outline
   .chooser-preview-chrome { height: 20px; padding: 0 8px; }
   .chrome-dots i { width: 5px; height: 5px; }
   .chrome-url { font-size: 9px; }
-  .chooser-copy h2 { font-size: 25px; margin-bottom: 6px; }
+  .chooser-copy h2 { font-size: 25px; margin-bottom: 12px; }
   .chooser-copy p { font-size: 12px; line-height: 1.45; margin-bottom: 12px; }
   .chooser-cta { padding: 9px 15px; font-size: 11px; }
   .creative-socials { top: 12px; right: 12px; gap: 5px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 24px); }

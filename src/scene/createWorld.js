@@ -824,10 +824,7 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
   scene.fog = new THREE.FogExp2(WEATHER_CONFIG.clouds.horizonColor, 0.0014);
 
   const isMobile = window.innerWidth < 700;
-  // Shared LoadingManager driving real percentage on #loading-overlay (fades out once HDR + PBR assets finish!)
-  const loadingOverlay = document.getElementById('loading-overlay');
-  const loadingBarFill = document.getElementById('loading-bar-fill');
-  const loadingPct = document.getElementById('loading-pct');
+  // Shared LoadingManager tracking asset readiness in the background (no blocking overlay)
   const manager = new THREE.LoadingManager();
   let loadProgress = 0;
   let assetsReady = false;
@@ -835,19 +832,13 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
     if (assetsReady) return;
     assetsReady = true;
     loadProgress = 100;
-    if (loadingBarFill) loadingBarFill.style.width = '100%';
-    if (loadingPct) loadingPct.textContent = '100%';
-    loadingOverlay?.classList.add('is-done');
   };
   manager.onProgress = (_url, loaded, total) => {
-    const pct = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 100;
-    loadProgress = pct;
-    if (loadingBarFill) loadingBarFill.style.width = `${pct}%`;
-    if (loadingPct) loadingPct.textContent = `${pct}%`;
+    loadProgress = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 100;
   };
   manager.onLoad = finishLoading;
   manager.onError = (url) => console.warn('Asset load warning:', url);
-  // Safety fallback so overlay never hangs if an optional asset stalls
+  // Safety fallback so quality sampling starts even if an optional asset stalls
   const loadFallbackTimer = window.setTimeout(finishLoading, 10000);
 
   const startPose = responsivePreset('arrival');
