@@ -95,13 +95,11 @@ function projectDetailHTML(p) {
         ${p.liveUrl ? `<a class="story-inline-link" href="${esc(p.liveUrl)}" target="_blank" rel="noopener noreferrer">Open Live Demo ↗</a>` : ''}
       </div>
       ${p.metrics?.length ? `<div class="story-facts">${p.metrics.map((mItem) => `<div><small>${esc(mItem.label.toUpperCase())}</small><b>${esc(mItem.value)}</b></div>`).join('')}</div>` : ''}
+      ${p.gallery?.length ? `<div class="story-gallery story-gallery-top">${p.gallery.map((g) => `<figure><img src="${esc(g.src)}" alt="${esc(g.caption)}" decoding="async" /><figcaption>${esc(g.caption)}</figcaption></figure>`).join('')}</div>` : ''}
       <div class="story-group"><h3>CONTEXT &amp; OWNERSHIP</h3><p class="story-case-p">${esc(p.context)}</p></div>
       <div class="story-group"><h3>CONSTRAINTS &amp; ENGINEERING</h3><p class="story-case-p">${esc(p.process)}</p></div>
       <div class="story-group"><h3>IMPACT &amp; RESULTS</h3><p class="story-case-p">${esc(p.impact)}</p></div>
       <div class="story-inline-tags" style="margin:16px 0">${p.tags.map((t) => esc(t)).join(' · ')}</div>
-      <div class="story-gallery">
-        ${p.gallery.map((g) => `<figure><img src="${esc(g.src)}" alt="${esc(g.caption)}" loading="lazy" /><figcaption>${esc(g.caption)}</figcaption></figure>`).join('')}
-      </div>
     </div>
   `;
 }

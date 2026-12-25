@@ -73,28 +73,48 @@ function isPlainSolidStandard(m) {
   return true;
 }
 
+function findHotspotOwner(mesh, stopRoot) {
+  const key = mesh.userData.hotspot;
+  let owner = mesh;
+  let curr = mesh.parent;
+  while (curr && curr !== stopRoot) {
+    if (curr.userData?.hotspot === key) owner = curr;
+    curr = curr.parent;
+  }
+  return owner;
+}
+
 /**
  * Convert static per-object meshes into lightweight raycast proxies before collapsing materials across hotspot boundaries!
+ * Group strictly per landmark owner (never union unrelated objects sharing a key across the whole island),
+ * skip non-solid VFX meshes, and keep flat water surfaces thin so they never swallow nearby landmarks.
  * Zero visual cost (proxies are NEVER added to the rendered scene — only raycasted in JS!).
  */
 export function buildHotspotProxyBoxes(root) {
-  const perKey = new Map();
+  const perOwner = new Map();
   root.updateMatrixWorld(true);
   root.traverse((o) => {
-    if (!o.isMesh || !o.userData?.hotspot) return;
+    if (!o.isMesh || !o.userData?.hotspot || o.userData?.skipHotspotProxy || o.isInstancedMesh) return;
     const key = o.userData.hotspot;
+    const owner = findHotspotOwner(o, root);
     const box = new THREE.Box3().setFromObject(o);
     if (box.isEmpty()) return;
-    if (!perKey.has(key)) perKey.set(key, box);
-    else perKey.get(key).union(box);
+    const existing = perOwner.get(owner);
+    if (!existing) perOwner.set(owner, { key, box });
+    else existing.box.union(box);
   });
 
   const proxies = [];
   const mat = new THREE.MeshBasicMaterial();
-  for (const [key, box] of perKey.entries()) {
+  for (const { key, box } of perOwner.values()) {
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(1.2, size.x), Math.max(1.2, size.y), Math.max(1.2, size.z)), mat);
+    const isFlatSurface = size.y < 0.25 && Math.max(size.x, size.z) > 1.5;
+    const minY = isFlatSurface ? 0.35 : 0.9;
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.max(0.9, size.x), Math.max(minY, size.y), Math.max(0.9, size.z)),
+      mat
+    );
     mesh.position.copy(center);
     mesh.userData.hotspot = key;
     mesh.updateMatrixWorld(true);

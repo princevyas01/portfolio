@@ -1415,7 +1415,7 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
   let pointsVisible = false;
   const pointDefs = [
     { key: 'intro', label: 'Prince Vyas · Sky Balloon', anchor: new THREE.Vector3(0.0, 32.8, 19.0) },
-    { key: 'projects', label: 'Projects · 9 Case Studies', anchor: new THREE.Vector3(3.8, 3.6, 6.2) },
+    { key: 'projects', label: 'Projects · 10 Case Studies', anchor: new THREE.Vector3(3.8, 3.6, 6.2) },
     { key: 'about', label: 'About · Torii Gate', anchor: new THREE.Vector3(-13.8, 5.4, 5.2) },
     { key: 'experience', label: 'Journey · Waterfalls & Pond', anchor: new THREE.Vector3(-1.4, 4.8, -4.8) },
     { key: 'skills', label: 'Toolkit · Pagoda', anchor: new THREE.Vector3(14.2, 4.6, -1.8) },

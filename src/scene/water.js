@@ -302,6 +302,7 @@ export function buildWaterfall(parent, x, yTop, z, height, width, rotY = 0, wate
     lipP.userData.baseY = lipP.position.y;
     lipP.userData.phase = seed + i * 1.9;
     lipP.userData.drift = 0.08;
+    lipP.userData.skipHotspotProxy = true;
     group.add(lipP);
     mistPuffs.push(lipP);
   }
@@ -312,6 +313,7 @@ export function buildWaterfall(parent, x, yTop, z, height, width, rotY = 0, wate
     botP.userData.baseY = botP.position.y;
     botP.userData.phase = seed + i * 1.4;
     botP.userData.drift = 0.22;
+    botP.userData.skipHotspotProxy = true;
     group.add(botP);
     mistPuffs.push(botP);
   }
@@ -322,6 +324,7 @@ export function buildWaterfall(parent, x, yTop, z, height, width, rotY = 0, wate
   const sprayMat = new THREE.MeshBasicMaterial({ map: waterTex.mistTex, transparent: true, opacity: 0.48, depthWrite: false, color: '#f2f7fa', side: THREE.DoubleSide });
   const sprayMesh = new THREE.InstancedMesh(sprayGeo, sprayMat, sprayCount);
   sprayMesh.userData.noMerge = true;
+  sprayMesh.userData.skipHotspotProxy = true;
   const sprayData = [];
   const dummy = new THREE.Object3D();
   for (let i = 0; i < sprayCount; i++) {
@@ -342,7 +345,7 @@ export function buildWaterfall(parent, x, yTop, z, height, width, rotY = 0, wate
   sprayMesh.instanceMatrix.needsUpdate = true;
   group.add(sprayMesh);
 
-  group.traverse((c) => { if (c.isMesh) c.userData.hotspot = 'experience'; });
+  group.traverse((c) => { if (c.isMesh && !c.userData.skipHotspotProxy) c.userData.hotspot = 'experience'; });
   parent.add(group);
 
   return {
