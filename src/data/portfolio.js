@@ -68,7 +68,6 @@ export const portfolio = {
       image: './projects/noryx-home-armed.webp',
       gallery: [
         { src: './projects/noryx-home-armed.webp', caption: 'Home screen armed for "Hey NORYX"' },
-        { src: './projects/noryx-command.webp', caption: 'Command view answering locally offline' },
         { src: './projects/noryx-model-manager.webp', caption: 'Model manager and live RMX3853 telemetry' },
         { src: './projects/noryx-lock-overlay.webp', caption: 'Dark lock-screen wake overlay' }
       ],

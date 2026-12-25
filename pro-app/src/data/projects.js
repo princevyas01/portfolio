@@ -24,12 +24,6 @@ export const projects = [
         isChart: false,
       },
       {
-        src: '../projects/noryx-command.webp',
-        alt: 'NORYX command screen replying locally to check my battery with 56 percent',
-        caption: 'Command view answering locally offline',
-        isChart: false,
-      },
-      {
         src: '../projects/noryx-model-manager.webp',
         alt: 'NORYX model manager showing connected offline models and realme RMX3853 hardware telemetry',
         caption: 'Model manager and live RMX3853 RAM/SoC telemetry',
