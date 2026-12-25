@@ -251,15 +251,21 @@ export default function ProjectCaseStudy({ project, onBack, onSelectProject }) {
           </p>
 
           <div className="flex flex-wrap gap-3 pt-1">
-            <a
-              href={project.githubUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 text-xs font-mono text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white bg-zinc-100 border border-zinc-200 hover:border-zinc-300 dark:bg-zinc-900 dark:border-zinc-800 dark:hover:border-zinc-700 px-4 py-2.5 rounded transition-[color,border-color,transform] duration-150 hover:-translate-y-px active:translate-y-0 active:scale-[0.98]"
-            >
-              <GithubIcon className="w-3.5 h-3.5" />
-              GitHub Repository
-            </a>
+            {project.githubUrl ? (
+              <a
+                href={project.githubUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 text-xs font-mono text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white bg-zinc-100 border border-zinc-200 hover:border-zinc-300 dark:bg-zinc-900 dark:border-zinc-800 dark:hover:border-zinc-700 px-4 py-2.5 rounded transition-[color,border-color,transform] duration-150 hover:-translate-y-px active:translate-y-0 active:scale-[0.98]"
+              >
+                <GithubIcon className="w-3.5 h-3.5" />
+                GitHub Repository
+              </a>
+            ) : (
+              <span className="inline-flex items-center gap-2 text-xs font-mono text-zinc-600 dark:text-zinc-400 bg-zinc-100 border border-zinc-200 dark:bg-zinc-900 dark:border-zinc-800 px-4 py-2.5 rounded">
+                Private source · signed Android APK built and tested locally
+              </span>
+            )}
             {project.liveUrl && (
               <a
                 href={project.liveUrl}
@@ -469,15 +475,21 @@ export default function ProjectCaseStudy({ project, onBack, onSelectProject }) {
             </ul>
 
             <div className="flex flex-wrap gap-3 pt-2">
-              <a
-                href={project.githubUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 text-xs font-mono text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 bg-white dark:bg-zinc-950 px-4 py-2 rounded transition-[color,border-color,transform] duration-150 hover:-translate-y-px active:translate-y-0 active:scale-[0.98]"
-              >
-                <GithubIcon className="w-3.5 h-3.5" />
-                View Source on GitHub
-              </a>
+              {project.githubUrl ? (
+                <a
+                  href={project.githubUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 text-xs font-mono text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 bg-white dark:bg-zinc-950 px-4 py-2 rounded transition-[color,border-color,transform] duration-150 hover:-translate-y-px active:translate-y-0 active:scale-[0.98]"
+                >
+                  <GithubIcon className="w-3.5 h-3.5" />
+                  View Source on GitHub
+                </a>
+              ) : (
+                <span className="inline-flex items-center gap-2 text-xs font-mono text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-4 py-2 rounded">
+                  Source kept local (no public repo yet)
+                </span>
+              )}
               {project.liveUrl && (
                 <a
                   href={project.liveUrl}

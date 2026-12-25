@@ -2,6 +2,83 @@ export const PROJECT_CATEGORIES = ['All', 'AI & ML', 'Mobile', 'Desktop', 'Web']
 
 export const projects = [
   {
+    slug: 'noryx',
+    aliases: ['noryx-mobile', 'noryx-ai'],
+    mainCaseStudy: true,
+    title: 'NORYX',
+    category: 'AI & ML',
+    year: '2026',
+    shortDescription:
+      'An offline Android voice assistant and UI agent with seven bundled local models and a finetuned Qwen2.5-0.5B router.',
+    technologies: ['Flutter', 'Kotlin', 'llama.cpp', 'sherpa-onnx'],
+    image: '../projects/noryx-home-armed.webp',
+    imageFit: 'contain',
+    imageAlt: 'NORYX home screen armed for the Hey NORYX wake word with a golden particle ring',
+    githubUrl: null,
+    liveUrl: null,
+    gallery: [
+      {
+        src: '../projects/noryx-home-armed.webp',
+        alt: 'NORYX home screen armed for Hey NORYX wake word with golden particle ring',
+        caption: 'Home screen armed for "Hey NORYX"',
+        isChart: false,
+      },
+      {
+        src: '../projects/noryx-command.webp',
+        alt: 'NORYX command screen replying locally to check my battery with 56 percent',
+        caption: 'Command view answering locally offline',
+        isChart: false,
+      },
+      {
+        src: '../projects/noryx-model-manager.webp',
+        alt: 'NORYX model manager showing connected offline models and realme RMX3853 hardware telemetry',
+        caption: 'Model manager and live RMX3853 RAM/SoC telemetry',
+        isChart: false,
+      },
+      {
+        src: '../projects/noryx-lock-overlay.webp',
+        alt: 'NORYX dark lock-screen particle wake overlay listening for Hey NORYX',
+        caption: 'Dark lock-screen wake overlay',
+        isChart: false,
+      },
+    ],
+    caseStudy: {
+      overview:
+        'NORYX runs a full voice-to-action loop locally on Android without needing internet, cloud speech APIs, or model downloads after install. One signed 898.5 MiB APK bundles wake word, VAD, Whisper Base ASR, a finetuned Qwen2.5-0.5B router, Kokoro English TTS, Piper Hindi TTS, and WeSpeaker voice matching, unpacks them with SHA-256 checks on first launch, and keeps cloud calls behind an explicit lock.',
+      whatIBuilt: [
+        'Self-contained APK bundler and background Kotlin installer that copies 751.35 MiB (729 files) into app-private storage with streaming SHA-256 checks and atomic renames.',
+        '27-intent Qwen2.5-0.5B (SFT + DPO) router trained on 4,431 rows covering English, Hinglish, Romanized Marathi, Hindi Devanagari, Marathi Devanagari, and noisy Whisper transcripts.',
+        'Privacy-safe Accessibility tree serializer and UI-action executor that skips password fields, redacts OTP/card inputs, and blocks risky taps until the user confirms.',
+        'Local notes, reminders, document lookup, encrypted owner-voice profile storage, and an optional Gemini path that stays locked while the mic is armed.',
+      ],
+      technology: [
+        { name: 'Flutter & Dart', role: 'App UI, action routing, SQLite persistence, and voice state machine' },
+        { name: 'Kotlin & Android Services', role: 'Foreground mic listener, Accessibility executor, native SHA-256, and bundled model installer' },
+        { name: 'llama.cpp (ARMv8.6 I8MM)', role: 'Local Q4_K_M GGUF inference with KV prefix caching and 90-second RAM-guarded warm state' },
+        { name: 'sherpa-onnx & Qwen2.5', role: 'Offline KWS, Silero VAD, Whisper Base ASR, Kokoro/Piper TTS, WeSpeaker, and finetuned router' },
+      ],
+      interestingTechnicalWork: [
+        'Pure-Dart SHA-256 froze GGUF loading for over 90 seconds on phone CPU, so I moved hashing to Android MessageDigest on a background executor.',
+        'Stock libggml-cpu.so shipped with zero SDOT or SMMLA instructions. Rebuilding llama.cpp with runtime ARMv8.6 I8MM dispatch enabled 699 SDOT, 158 SMMLA, and 8 FMLA_FP16 ops.',
+        'sherpa-onnx 2.0.4 dropped espeak-ng and silenced Piper and Kokoro voices; bundling the lexicon and switching to chunked AudioTrack streaming restored full-length replies.',
+        'Because the finetuned model alone flagged 92.79% of call confirmations and refused 83.33% of unsafe prompts, Kotlin and Dart ignore needs_confirmation: false and enforce confirmation in code.',
+      ],
+      expandableTitle: 'OOD Benchmarks (Qwen2.5-0.5B Q4_K_M)',
+      expandableMetrics: [
+        { label: 'Valid JSON (489 OOD rows)', value: '100.0% (base 57.67%)' },
+        { label: 'Intent Accuracy / Macro F1', value: '89.98% / 0.8851 (base 12.47%)' },
+        { label: 'UI-Agent Action / Safety Gate', value: '99.06% / 100% (20 / 20)' },
+        { label: 'By Language (EN / MR / HI / Hinglish)', value: '94.1% / 93.8% / 88.1% / 85.2%' },
+        { label: 'Tests & Handset Cold Start', value: '205 / 205 · 689 ms (RMX3853)' },
+      ],
+      results: [
+        'Installed and verified on a realme RMX3853 (SM7675, Android 16, 7.14 GiB RAM) with 689 ms cold start and 205 / 205 passing Flutter tests.',
+        'Raised unseen OOD intent accuracy from 12.47% to 89.98% (slot exact match 82.72%, hard-negative false triggers cut from 60.0% to 13.33%).',
+        'Known gaps kept open: sherpa-onnx has no official Marathi Piper voice yet, and the 135.7 MB DistilBERT intent ONNX classifier (89.37% OOD accuracy) is parked until its native bridge is wired.',
+      ],
+    },
+  },
+  {
     slug: 'farmwatch-ai',
     aliases: ['farmwatch'],
     mainCaseStudy: true,

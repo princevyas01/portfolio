@@ -194,17 +194,23 @@ export default function ProjectCard({
                   <span>Demo</span>
                 </a>
               )}
-              <a
-                href={project.githubUrl}
-                target="_blank"
-                rel="noreferrer"
-                tabIndex={isVisible ? 0 : -1}
-                aria-label={`${project.title} GitHub repository`}
-                className="inline-flex items-center gap-1 text-xs font-mono text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors duration-150"
-              >
-                <GithubIcon className="w-3.5 h-3.5" />
-                <span>Code</span>
-              </a>
+              {project.githubUrl ? (
+                <a
+                  href={project.githubUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  tabIndex={isVisible ? 0 : -1}
+                  aria-label={`${project.title} GitHub repository`}
+                  className="inline-flex items-center gap-1 text-xs font-mono text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors duration-150"
+                >
+                  <GithubIcon className="w-3.5 h-3.5" />
+                  <span>Code</span>
+                </a>
+              ) : (
+                <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-500">
+                  Local APK
+                </span>
+              )}
             </div>
           </div>
         </div>

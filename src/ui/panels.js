@@ -28,7 +28,7 @@ function introContent() {
       <div class="story-facts">
         <div><small>INSTITUTION</small><b>MMCOE, Pune</b></div>
         <div><small>DEGREE</small><b>B.Tech CS (2024–28)</b></div>
-        <div><small>SHIPPED</small><b>9 Projects · 10 Certs</b></div>
+        <div><small>SHIPPED</small><b>${portfolio.projects.length} Projects · ${portfolio.certifications.length} Certs</b></div>
         <div><small>GITHUB</small><b>@princevyas01</b></div>
       </div>
       <div class="story-links">

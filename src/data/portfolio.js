@@ -42,6 +42,41 @@ export const portfolio = {
   projects: [
     {
       number: '01',
+      slug: 'noryx',
+      title: 'NORYX',
+      category: 'AI & ML',
+      year: '2026',
+      status: 'FLAGSHIP',
+      role: 'Sole engineer — finetuning pipeline, Flutter UI, Kotlin services & llama.cpp ARMv8.6 build',
+      summary:
+        'Offline Android voice assistant and UI agent bundling seven local models inside one signed APK with a finetuned Qwen2.5-0.5B router.',
+      description:
+        'NORYX handles wake word ("Hey NORYX"), Silero VAD, Whisper Base ASR, Qwen2.5-0.5B intent routing, Kokoro English TTS, Piper Hindi TTS, and WeSpeaker voice matching on-device without internet or model downloads. First launch unpacks 751.35 MiB of weights (729 files) with SHA-256 verification and keeps cloud calls locked while listening.',
+      context:
+        'Most phone assistants send microphone audio to cloud APIs or force users to download separate weights after install. I packed the full stack into one 898.5 MiB signed APK and kept every consequential action behind deterministic Kotlin and Dart checks.',
+      process:
+        'Replaced pure-Dart SHA-256 (90+ second stall) with Android MessageDigest, rebuilt llama.cpp with ARMv8.6 I8MM dispatch (699 SDOT, 158 SMMLA, 8 FMLA_FP16), bundled the missing espeak-ng lexicon with chunked AudioTrack streaming, and finetuned Qwen2.5-0.5B with SFT + DPO on 4,431 multilingual rows.',
+      impact:
+        'Hit 100% valid JSON, 89.98% intent accuracy, and 0.8851 macro F1 on 489 unseen OOD rows (up from 12.47% base), plus 99.06% action accuracy and 100% safety-gate accuracy on 106 UI-agent steps. Verified on realme RMX3853 with 689 ms cold start and 205 / 205 passing Flutter tests.',
+      metrics: [
+        { label: 'OOD Intent Acc', value: '89.98% (0.8851 F1)' },
+        { label: 'UI-Agent Safety', value: '100% (20 / 20)' },
+        { label: 'Bundled APK', value: '898.5 MiB · 7 models' },
+        { label: 'Cold Start', value: '689 ms · 205 tests' }
+      ],
+      tags: ['Flutter', 'Kotlin', 'llama.cpp', 'sherpa-onnx', 'Qwen2.5'],
+      image: './projects/noryx-home-armed.webp',
+      gallery: [
+        { src: './projects/noryx-home-armed.webp', caption: 'Home screen armed for "Hey NORYX"' },
+        { src: './projects/noryx-command.webp', caption: 'Command view answering locally offline' },
+        { src: './projects/noryx-model-manager.webp', caption: 'Model manager and live RMX3853 telemetry' },
+        { src: './projects/noryx-lock-overlay.webp', caption: 'Dark lock-screen wake overlay' }
+      ],
+      url: null,
+      liveUrl: null
+    },
+    {
+      number: '02',
       slug: 'farmwatch-ai',
       title: 'FarmWatch AI',
       category: 'AI & ML',
@@ -76,7 +111,7 @@ export const portfolio = {
       liveUrl: null
     },
     {
-      number: '02',
+      number: '03',
       slug: 'story-continuation-generator',
       title: 'Story Continuation Generator',
       category: 'AI & ML',
@@ -109,7 +144,7 @@ export const portfolio = {
       liveUrl: null
     },
     {
-      number: '03',
+      number: '04',
       slug: 'offline-pdf-reader',
       title: 'Offline PDF Reader & Companion',
       category: 'Mobile',
@@ -139,7 +174,7 @@ export const portfolio = {
       liveUrl: null
     },
     {
-      number: '04',
+      number: '05',
       slug: 'carbonlens',
       title: 'CarbonLens',
       category: 'Web',
@@ -169,7 +204,7 @@ export const portfolio = {
       liveUrl: 'https://carbon-footprint-awareness-platforsdfsdfsd2736m-omega.vercel.app/'
     },
     {
-      number: '05',
+      number: '06',
       slug: 'lexiguard',
       title: 'LexiGuard',
       category: 'Web',
@@ -199,7 +234,7 @@ export const portfolio = {
       liveUrl: null
     },
     {
-      number: '06',
+      number: '07',
       slug: 'nudge-2',
       title: 'Nudge 2.0',
       category: 'Mobile',
@@ -224,7 +259,7 @@ export const portfolio = {
       liveUrl: null
     },
     {
-      number: '07',
+      number: '08',
       slug: 'spinwave',
       title: 'SpinWave',
       category: 'Mobile',
@@ -246,7 +281,7 @@ export const portfolio = {
       liveUrl: null
     },
     {
-      number: '08',
+      number: '09',
       slug: 'desktop-companion-pet',
       title: 'Desktop Companion Pet',
       category: 'Desktop',
@@ -271,7 +306,7 @@ export const portfolio = {
       liveUrl: null
     },
     {
-      number: '09',
+      number: '10',
       slug: 'stadiumpulse-ai',
       title: 'StadiumPulse AI',
       category: 'Web',
