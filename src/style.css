@@ -71,6 +71,7 @@ button, a { font: inherit; color: inherit; }
 }
 .chooser-pro-bg {
   background-color: #09090b;
+  background-image: linear-gradient(180deg, rgba(10, 10, 12, 0.25) 0%, rgba(10, 10, 12, 0.72) 66%, rgba(8, 8, 10, 0.94) 100%), url('/media/pro-preview.png');
   background-position: center top;
   background-size: cover;
   background-repeat: no-repeat;
