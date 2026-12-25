@@ -99,6 +99,14 @@ function projectDetailHTML(p) {
       <div class="story-group"><h3>CONTEXT &amp; OWNERSHIP</h3><p class="story-case-p">${esc(p.context)}</p></div>
       <div class="story-group"><h3>CONSTRAINTS &amp; ENGINEERING</h3><p class="story-case-p">${esc(p.process)}</p></div>
       <div class="story-group"><h3>IMPACT &amp; RESULTS</h3><p class="story-case-p">${esc(p.impact)}</p></div>
+      ${(p.detailSections || []).map((sec) => `
+        <div class="story-group">
+          <h3>${esc(sec.heading)}</h3>
+          ${sec.rows?.length ? `<div class="story-spec-table">${sec.rows.map((r) => `<div class="story-spec-row"><span class="story-spec-label">${esc(r.label)}</span><span class="story-spec-val">${esc(r.value)}</span></div>`).join('')}</div>` : ''}
+          ${sec.items?.length ? `<ul class="story-detail-list">${sec.items.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}
+          ${sec.note ? `<p class="story-note">${esc(sec.note)}</p>` : ''}
+        </div>
+      `).join('')}
       <div class="story-inline-tags" style="margin:16px 0">${p.tags.map((t) => esc(t)).join(' · ')}</div>
     </div>
   `;

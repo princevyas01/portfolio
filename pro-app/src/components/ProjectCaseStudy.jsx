@@ -289,6 +289,8 @@ export default function ProjectCaseStudy({ project, onBack, onSelectProject }) {
             className={`relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800 ${
               currentMedia.isChart
                 ? 'bg-white p-3 sm:p-5 flex items-center justify-center'
+                : project.imageFit === 'contain'
+                ? 'bg-zinc-100 dark:bg-zinc-950 p-3 flex items-center justify-center'
                 : 'bg-zinc-100 dark:bg-zinc-950'
             }`}
           >
@@ -298,8 +300,8 @@ export default function ProjectCaseStudy({ project, onBack, onSelectProject }) {
               src={currentMedia.src}
               alt={currentMedia.alt}
               className={
-                currentMedia.isChart
-                  ? 'max-w-full max-h-full object-contain'
+                currentMedia.isChart || project.imageFit === 'contain'
+                  ? 'max-w-full max-h-full object-contain select-none'
                   : 'w-full h-full object-cover object-top will-change-transform select-none'
               }
             />
