@@ -22,6 +22,22 @@ let audioUnlocked = false;
 let currentMode = 'chooser';
 let proLoaded = false;
 
+function viewFromLocation() {
+  if (window.location.hash === '#pro') return 'professional';
+  if (window.location.hash === '#creative') return 'creative';
+  return 'chooser';
+}
+
+function setHistoryView(view, { replace = false } = {}) {
+  const base = window.location.pathname + window.location.search;
+  const url = view === 'professional' ? `${base}#pro` : view === 'creative' ? `${base}#creative` : base;
+  if (replace) {
+    history.replaceState({ view }, '', url);
+  } else if (history.state?.view !== view) {
+    history.pushState({ view }, '', url);
+  }
+}
+
 const world = createWorld({
   onBeforeArrive: () => {
     if (story.active) story.close({ notify: false });
@@ -51,7 +67,7 @@ function unlockAudioOnce() {
   music.start().catch(() => {});
 }
 
-function openChooser() {
+function openChooser({ syncHistory = true } = {}) {
   currentMode = 'chooser';
   music.stop();
   world.cancelPendingArrival();
@@ -66,9 +82,12 @@ function openChooser() {
   mobileIdentity?.classList.add('is-hidden');
   world.setChooserFraming(true);
   chooser.classList.remove('is-hidden');
+  if (syncHistory) {
+    setHistoryView('chooser');
+  }
 }
 
-function enterProfessionalMode() {
+function enterProfessionalMode({ syncHistory = true } = {}) {
   currentMode = 'professional';
   music.stop();
   world.cancelPendingArrival();
@@ -87,9 +106,12 @@ function enterProfessionalMode() {
   }
   proView.classList.add('is-open');
   proView.setAttribute('aria-hidden', 'false');
+  if (syncHistory) {
+    setHistoryView('professional');
+  }
 }
 
-function enterCreativeMode() {
+function enterCreativeMode({ syncHistory = true } = {}) {
   currentMode = 'creative';
   unlockAudioOnce();
   if (!music.muted) music.start().catch(() => {});
@@ -103,16 +125,42 @@ function enterCreativeMode() {
   void arrivalWhisper.offsetWidth;
   arrivalWhisper.style.animation = '';
   world.enterCreative();
+  if (syncHistory) {
+    setHistoryView('creative');
+  }
 }
 
-choosePro.addEventListener('click', enterProfessionalMode);
+choosePro.addEventListener('click', () => enterProfessionalMode());
 choosePro.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enterProfessionalMode(); } });
-chooseCreative.addEventListener('click', enterCreativeMode);
+chooseCreative.addEventListener('click', () => enterCreativeMode());
 chooseCreative.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enterCreativeMode(); } });
 
-switchToProBtn?.addEventListener('click', enterProfessionalMode);
-proToChooser?.addEventListener('click', openChooser);
-proToCreative?.addEventListener('click', enterCreativeMode);
+switchToProBtn?.addEventListener('click', () => enterProfessionalMode());
+proToChooser?.addEventListener('click', () => {
+  openChooser({ syncHistory: true });
+});
+proToCreative?.addEventListener('click', () => enterCreativeMode());
+
+window.addEventListener('popstate', (event) => {
+  const next = event.state?.view || viewFromLocation();
+  if (next === 'professional') {
+    enterProfessionalMode({ syncHistory: false });
+  } else if (next === 'creative') {
+    enterCreativeMode({ syncHistory: false });
+  } else {
+    openChooser({ syncHistory: false });
+  }
+});
+
+// Stamp initial history entry cleanly so pressing Back from a view returns to chooser
+const initialView = viewFromLocation();
+if (initialView === 'chooser') {
+  setHistoryView('chooser', { replace: true });
+} else {
+  setHistoryView('chooser', { replace: true });
+  if (initialView === 'professional') enterProfessionalMode({ syncHistory: true });
+  if (initialView === 'creative') enterCreativeMode({ syncHistory: true });
+}
 creativeContactBtn?.addEventListener('click', () => world.selectHotspot('contact', { openOnArrive: true }));
 musicToggleBtn?.addEventListener('click', async () => {
   audioUnlocked = true;
