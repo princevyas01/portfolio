@@ -5,25 +5,26 @@ import { seededRandom } from './textures.js';
 const TAU = Math.PI * 2;
 
 export const GRASS_CONFIG = {
-  desktopBlades: 34000,
-  mobileBlades: 10500,
-  desktopTufts: 720,
-  mobileTufts: 280,
-  desktopWildflowers: 680,
-  mobileWildflowers: 260,
-  desktopFerns: 360,
-  mobileFerns: 140,
-  desktopClover: 480,
-  mobileClover: 180,
-  bladeHeightRange: [0.6, 1.4], // Spec §4 per-instance height multiplier
-  bladeBaseHeight: 0.44,
-  bladeBaseWidth: 0.048,
+  // Each instanced clump renders a 3-blade curved fan (24k desktop = 72k visible blades in 1 draw call).
+  desktopBlades: 24000,
+  mobileBlades: 10000,
+  desktopTufts: 1150,
+  mobileTufts: 460,
+  desktopWildflowers: 780,
+  mobileWildflowers: 300,
+  desktopFerns: 420,
+  mobileFerns: 170,
+  desktopClover: 1750,
+  mobileClover: 680,
+  bladeHeightRange: [0.68, 1.48],
+  bladeBaseHeight: 0.46,
+  bladeBaseWidth: 0.068,
   palette: {
-    rootDark: '#263816',
-    grassDeep: '#3F5A24',
-    grassMid: '#66802F',
-    grassWarm: '#97A84A',
-    tipSun: '#b6bd58',
+    rootDark: '#203613',
+    grassDeep: '#33521d',
+    grassMid: '#567a29',
+    grassWarm: '#84a33f',
+    tipSun: '#b2c652',
     tuftSeed: '#c8be78'
   },
   wind: {
@@ -284,27 +285,71 @@ const PATH_SEGMENTS = [
   [[-13.5, 3.0], [-14.8, 0.4]], [[-14.8, 0.4], [-15.2, -1.6]]
 ];
 
+/**
+ * 3-blade curved fan tuft geometry (3x denser coverage per instance, 9 tris total).
+ */
+export function buildGrassTuftFan(height = GRASS_CONFIG.bladeBaseHeight, width = GRASS_CONFIG.bladeBaseWidth) {
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  const specs = [
+    { yaw: 0.0, ox: -0.055, oz: -0.02, lean: 0.24, hMul: 0.96, wMul: 1.0 },
+    { yaw: 2.094, ox: 0.06, oz: -0.015, lean: 0.28, hMul: 1.08, wMul: 1.05 },
+    { yaw: 4.189, ox: 0.0, oz: 0.058, lean: 0.22, hMul: 0.88, wMul: 0.96 }
+  ];
+  let vBase = 0;
+  for (const s of specs) {
+    const cy = Math.cos(s.yaw);
+    const sy = Math.sin(s.yaw);
+    const h = height * s.hMul;
+    const w0 = width * s.wMul;
+    // 2 segments + tip = 5 verts, 3 tris per blade
+    for (let i = 0; i < 2; i++) {
+      const t = i / 2;
+      const w = w0 * (1.0 - t * 0.52);
+      const y = h * t;
+      const zCurve = t * t * s.lean * (h / 0.46);
+      for (const side of [-1, 1]) {
+        const lx = side * w;
+        const lz = zCurve;
+        positions.push(s.ox + lx * cy - lz * sy, y, s.oz + lx * sy + lz * cy);
+        uvs.push(side < 0 ? 0 : 1, t);
+      }
+    }
+    const tipZ = s.lean * 1.18 * (h / 0.46);
+    positions.push(s.ox - tipZ * sy, h, s.oz + tipZ * cy);
+    uvs.push(0.5, 1.0);
+    indices.push(vBase, vBase + 1, vBase + 2, vBase + 1, vBase + 3, vBase + 2, vBase + 2, vBase + 3, vBase + 4);
+    vBase += 5;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function isBareSoilSpot(x, z) {
-  // Bare soil around sword courtyard, pagoda, campfire, cert kiosk, torii pillars, and stepping stone paths.
-  if (Math.hypot(x - 3.8, z - 6.2) < 4.15) return true;
-  if (Math.hypot(x - 14.2, z + 1.8) < 3.5) return true;
-  if (Math.hypot(x - 6.2, z - 2.2) < 1.55) return true;
-  if (Math.hypot(x + 15.5, z + 2.8) < 2.2) return true;
-  if (Math.hypot(x - 9.2, z - 5.1) < 1.5) return true;
-  if (Math.hypot(x + 13.8, z - 5.2) < 1.9) return true;
+  // Keep only stone foundations, campfire ring, and narrow stepping stones clear.
+  if (Math.hypot(x - 3.8, z - 6.2) < 3.45) return true;
+  if (Math.hypot(x - 14.2, z + 1.8) < 2.95) return true;
+  if (Math.hypot(x - 6.2, z - 2.2) < 1.15) return true;
+  if (Math.hypot(x + 15.5, z + 2.8) < 1.75) return true;
+  if (Math.hypot(x - 9.2, z - 5.1) < 1.1) return true;
   for (let i = 0; i < PATH_SEGMENTS.length; i++) {
     const [a, b] = PATH_SEGMENTS[i];
-    if (pointToSegDist(x, z, a[0], a[1], b[0], b[1]) < 0.88) return true;
+    if (pointToSegDist(x, z, a[0], a[1], b[0], b[1]) < 0.56) return true;
   }
   return false;
 }
 
 /**
  * Multi-layer meadow ecosystem:
- * 1) Primary curved 4-seg grass blades (34k desktop / 10.5k phone) in noise clumps
+ * 1) Primary 3-blade curved grass tuft fans (24k desktop = 72k blades / 10k mobile = 30k blades)
  * 2) Taller seed-head grass tufts
  * 3) Tiny delicate 5-petal wildflowers
- * 4) Shady fern rosettes + clover groundcover patches
+ * 4) Shady fern rosettes + thick clover groundcover carpet
  * + Scattered fallen pink sakura petals around the hero cherry tree
  */
 export function buildMeadowFlora(parent, { random, isMobile = false, floraTex, fernCard, petalTex }) {
@@ -317,8 +362,8 @@ export function buildMeadowFlora(parent, { random, isMobile = false, floraTex, f
 
   const windUniformsList = [];
 
-  // Layer 1: Primary curved blades
-  const bladeGeo = buildCurvedGrassBlade(GRASS_CONFIG.bladeBaseHeight, GRASS_CONFIG.bladeBaseWidth, 4);
+  // Layer 1: Primary 3-blade curved grass tuft fans (single draw call, dense coverage)
+  const bladeGeo = buildGrassTuftFan(GRASS_CONFIG.bladeBaseHeight, GRASS_CONFIG.bladeBaseWidth);
   const grassMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     roughness: 0.86,
@@ -378,8 +423,8 @@ export function buildMeadowFlora(parent, { random, isMobile = false, floraTex, f
   fernMesh.castShadow = false;
   fernMesh.receiveShadow = true;
 
-  // Layer 4b: Clover groundcover patches
-  const cloverGeo = new THREE.PlaneGeometry(0.85, 0.85);
+  // Layer 4b: Full clover groundcover carpet to eliminate bare ground gaps from top-down angles
+  const cloverGeo = new THREE.PlaneGeometry(1.18, 1.18);
   cloverGeo.rotateX(-Math.PI / 2);
   const cloverMat = new THREE.MeshStandardMaterial({
     map: floraTex.cloverCard,
@@ -415,62 +460,50 @@ export function buildMeadowFlora(parent, { random, isMobile = false, floraTex, f
   let cPlaced = 0;
   let pPlaced = 0;
 
-  // Clumped placement using multi-octave noise (creates lush drifts + organic bare patches!)
-  const maxAttempts = bladeCount * 3;
+  // Dense full-meadow coverage: noise drives height and green tone drifts, never bare dirt holes.
+  const maxAttempts = bladeCount * 4;
   for (let i = 0; i < maxAttempts && gPlaced < bladeCount; i++) {
     const angle = random() * TAU;
-    const edgeR = mainIslandRadius(angle) - 0.25;
+    const edgeR = mainIslandRadius(angle) - 0.15;
     const r = Math.sqrt(random()) * edgeR;
     const x = Math.cos(angle) * r;
     const z = Math.sin(angle) * r;
     const y = terrainHeight(x, z);
 
-    if (y < WATER_Y + 0.14) continue;
+    if (y < WATER_Y + 0.10) continue;
     if (isBareSoilSpot(x, z)) continue;
 
-    // Clump density mask: leave bare organic soil pockets and denser drifts.
     const clump = fbm(x * 0.24 + 5.1, z * 0.24 - 2.3, 3) * 0.5 + 0.5;
-    const microClump = fbm(x * 0.85, z * 0.85, 2) * 0.5 + 0.5;
-    if (clump < 0.28 && random() > 0.22) continue;
-    if (microClump < 0.34 && random() > 0.45) continue;
+    const nearRim = r > edgeR - 2.6 ? 0.18 : 0;
+    const hScale = GRASS_CONFIG.bladeHeightRange[0] + clump * 0.42 + random() * 0.48 + nearRim;
+    const wScale = 0.85 + random() * 0.65;
 
-    // Place a small tight tuft of 3-5 blades together for unmistakable organic clumping!
-    const bladesInTuft = 3 + Math.floor(random() * 3);
-    for (let b = 0; b < bladesInTuft && gPlaced < bladeCount; b++) {
-      const bx = x + (random() - 0.5) * 0.34;
-      const bz = z + (random() - 0.5) * 0.34;
-      const by = terrainHeight(bx, bz);
-      const nearRim = r > edgeR - 2.5 ? 0.18 : 0;
-      const hScale = GRASS_CONFIG.bladeHeightRange[0] + random() * (GRASS_CONFIG.bladeHeightRange[1] - GRASS_CONFIG.bladeHeightRange[0]) + nearRim;
-      const wScale = 0.72 + random() * 0.65;
+    dummy.position.set(x, y - 0.035, z);
+    dummy.rotation.set((random() - 0.5) * 0.18, random() * TAU, (random() - 0.5) * 0.18);
+    dummy.scale.set(wScale, hScale, wScale);
+    dummy.updateMatrix();
+    grassMesh.setMatrixAt(gPlaced, dummy.matrix);
 
-      dummy.position.set(bx, by - 0.03, bz);
-      dummy.rotation.set(0.08 + random() * 0.34, random() * TAU, (random() - 0.5) * 0.22);
-      dummy.scale.set(wScale, hScale, wScale);
-      dummy.updateMatrix();
-      grassMesh.setMatrixAt(gPlaced, dummy.matrix);
+    col.set(bladeColors[Math.floor(clamp(clump * 0.72 + random() * 0.42, 0, 0.999) * bladeColors.length)]);
+    col.multiplyScalar(0.86 + random() * 0.28);
+    grassMesh.setColorAt(gPlaced, col);
+    gPlaced++;
 
-      col.set(bladeColors[Math.floor(clamp(clump * 0.75 + random() * 0.45, 0, 0.999) * bladeColors.length)]);
-      col.multiplyScalar(0.84 + random() * 0.3);
-      grassMesh.setColorAt(gPlaced, col);
-      gPlaced++;
-    }
-
-    // Taller seed-head grass tufts along rim & meadow swells
-    if (tPlaced < tuftCount && (clump > 0.58 || r > edgeR - 3.6) && random() > 0.72) {
+    // Taller seed-head grass tufts across meadow & rim
+    if (tPlaced < tuftCount && (clump > 0.46 || r > edgeR - 4.0) && random() > 0.86) {
       dummy.position.set(x, y - 0.04, z);
       dummy.rotation.set((random() - 0.5) * 0.14, random() * TAU, (random() - 0.5) * 0.14);
       const ts = 0.72 + random() * 0.62;
       dummy.scale.set(ts, ts * (0.88 + random() * 0.42), ts);
       dummy.updateMatrix();
       tuftMesh.setMatrixAt(tPlaced, dummy.matrix);
-      col.set(random() > 0.4 ? '#c5d07a' : '#97A84A').multiplyScalar(0.86 + random() * 0.25);
+      col.set(random() > 0.4 ? '#b7c96b' : '#84a33f').multiplyScalar(0.86 + random() * 0.24);
       tuftMesh.setColorAt(tPlaced, col);
       tPlaced++;
     }
 
     // Tiny wildflowers in sunlit meadow pockets
-    if (fPlaced < flowerCount && clump > 0.44 && random() > 0.84) {
+    if (fPlaced < flowerCount && clump > 0.40 && random() > 0.92) {
       dummy.position.set(x, y - 0.02, z);
       dummy.rotation.set((random() - 0.5) * 0.2, random() * TAU, (random() - 0.5) * 0.2);
       const fs = 0.65 + random() * 0.58;
@@ -483,7 +516,7 @@ export function buildMeadowFlora(parent, { random, isMobile = false, floraTex, f
 
     // Ferns tucked near pond bank, hero sakura roots & bamboo grove
     const nearShade = Math.hypot(x + 3.2, z - 1.2) < 5.2 || Math.hypot(x + 17.0, z + 4.0) < 5.5 || (y < WATER_Y + 0.65);
-    if (fePlaced < fernCount && nearShade && random() > 0.72) {
+    if (fePlaced < fernCount && nearShade && random() > 0.84) {
       const fCount = 4;
       for (let f = 0; f < fCount && fePlaced < fernCount; f++) {
         dummy.position.set(x, y + 0.02, z);
@@ -497,20 +530,20 @@ export function buildMeadowFlora(parent, { random, isMobile = false, floraTex, f
       }
     }
 
-    // Clover patches in mid-low turf
-    if (cPlaced < cloverCount && clump < 0.65 && random() > 0.8) {
-      dummy.position.set(x, y + 0.035, z);
-      dummy.rotation.set((random() - 0.5) * 0.14, random() * TAU, (random() - 0.5) * 0.14);
-      dummy.scale.setScalar(0.6 + random() * 0.75);
+    // Broad clover groundcover carpet across the entire meadow
+    if (cPlaced < cloverCount && random() > 0.88) {
+      dummy.position.set(x, y + 0.028, z);
+      dummy.rotation.set((random() - 0.5) * 0.12, random() * TAU, (random() - 0.5) * 0.12);
+      dummy.scale.setScalar(0.75 + random() * 0.72);
       dummy.updateMatrix();
       cloverMesh.setMatrixAt(cPlaced, dummy.matrix);
-      col.set(random() > 0.5 ? '#66802F' : '#4a6827');
+      col.set(random() > 0.45 ? '#567a29' : '#3e6221');
       cloverMesh.setColorAt(cPlaced, col);
       cPlaced++;
     }
 
     // Fallen sakura petals under the hero cherry tree
-    if (pPlaced < groundPetals.instanceMatrix.count && Math.hypot(x + 3.2, z - 1.2) < 10.5 && random() > 0.78) {
+    if (pPlaced < groundPetals.instanceMatrix.count && Math.hypot(x + 3.2, z - 1.2) < 10.5 && random() > 0.88) {
       dummy.position.set(x, y + 0.045, z);
       dummy.rotation.set(-Math.PI / 2 + (random() - 0.5) * 0.2, random() * TAU, 0);
       dummy.scale.setScalar(0.7 + random() * 0.7);
