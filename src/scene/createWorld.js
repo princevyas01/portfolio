@@ -911,7 +911,7 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
   // Exact waterfall top positions fed into triplanar cliff shader for wet darkened streaks beside every fall!
   const waterfallSources = [
     { x: -1.6, yTop: UPPER_CENTER.y + 0.15, z: -5.2 },
-    { x: 11.2, yTop: WATER_Y + 0.12, z: 14.3 },
+    { x: 10.05, yTop: WATER_Y - 0.01, z: 14.55 },
     { x: -18.2, yTop: 0.35, z: 8.6 },
     { x: MINI_CENTER.x - 1.2, yTop: MINI_CENTER.y + 0.2, z: MINI_CENTER.z + 3.2 },
     { x: 6.2, yTop: 3.8, z: -7.2 }
@@ -981,31 +981,39 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
   const pond = new THREE.Mesh(new THREE.CircleGeometry(1, 56), waterMat);
   pond.rotation.x = -Math.PI / 2; pond.scale.set(6.0, 4.5, 1); pond.position.set(3.2, WATER_Y, -3.4);
   pond.userData.hotspot = 'experience'; world.add(pond);
-  // Build stream ribbon in XY using y = -z so rotation.x = -Math.PI / 2 maps
-  // it forward into +Z (pond SE edge -> under Contact bridge -> waterfall lip).
-  const streamShape = new THREE.Shape();
-  const zSteps = 22;
+  // Build river ribbon in XY (y = -z) with clean 0..1 UVs so rotation.x = -Math.PI / 2
+  // keeps pond/stream normals and ripples aligned, stopping strictly inside the cliff rim.
+  const zSteps = 28;
   const zStart = -2.0;
-  const zEnd = 15.45;
-  const leftPts = [];
-  const rightPts = [];
+  const zEnd = 14.38;
+  const sPos = [];
+  const sUvs = [];
+  const sIdx = [];
   for (let i = 0; i <= zSteps; i++) {
-    const u = i / zSteps;
-    const z = zStart + u * (zEnd - zStart);
+    const v = i / zSteps;
+    const z = zStart + v * (zEnd - zStart);
     const st = clamp((z + 0.8) / 14.5, 0, 1);
-    let cx = 5.4 + st * 5.8 + Math.sin(st * Math.PI * 1.4) * 1.3;
-    // Gently align river mouth with the waterfall crest centered at (11.2, 15.1).
-    const mouthBlend = smoothstep(11.0, 15.1, z);
-    cx = cx * (1 - mouthBlend) + 11.2 * mouthBlend;
-    const halfW = i < 3 ? 2.35 : 1.95 + mouthBlend * 0.25;
-    leftPts.push([cx - halfW, -z]);
-    rightPts.push([cx + halfW, -z]);
+    const cx = 5.4 + st * 5.8 + Math.sin(st * Math.PI * 1.4) * 1.3;
+    // Align mouth seamlessly with waterfall crest centered at (10.05, 14.58)
+    const mouthBlend = smoothstep(10.5, 14.38, z);
+    const alignedX = cx * (1 - mouthBlend) + 10.05 * mouthBlend;
+    const halfW = v < 0.14 ? 2.25 : 1.85 - mouthBlend * 0.25;
+    sPos.push(alignedX - halfW, -z, 0, alignedX + halfW, -z, 0);
+    sUvs.push(0, v, 1, v);
   }
-  streamShape.moveTo(leftPts[0][0], leftPts[0][1]);
-  for (let i = 1; i < leftPts.length; i++) streamShape.lineTo(leftPts[i][0], leftPts[i][1]);
-  for (let i = rightPts.length - 1; i >= 0; i--) streamShape.lineTo(rightPts[i][0], rightPts[i][1]);
-  streamShape.closePath();
-  const stream = new THREE.Mesh(new THREE.ShapeGeometry(streamShape, 4), streamMat);
+  for (let i = 0; i < zSteps; i++) {
+    const a = i * 2;
+    const b = a + 1;
+    const c = a + 2;
+    const d = a + 3;
+    sIdx.push(a, c, b, b, c, d);
+  }
+  const streamGeo = new THREE.BufferGeometry();
+  streamGeo.setAttribute('position', new THREE.Float32BufferAttribute(sPos, 3));
+  streamGeo.setAttribute('uv', new THREE.Float32BufferAttribute(sUvs, 2));
+  streamGeo.setIndex(sIdx);
+  streamGeo.computeVertexNormals();
+  const stream = new THREE.Mesh(streamGeo, streamMat);
   stream.rotation.x = -Math.PI / 2;
   stream.position.y = WATER_Y - 0.01;
   stream.userData.hotspot = 'experience';
@@ -1054,10 +1062,26 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
   mossLog.rotation.z = Math.PI / 2 - 0.08;
   mossLog.rotation.y = 0.52;
 
-  // 5 varied parabolic breaking-up waterfalls (varied widths, speeds, parabola throws & mist!)
+  // Frame both sides of the river mouth with wet dark stones to hide bank-to-lip seams.
+  [
+    [8.22, WATER_Y - 0.02, 14.22, 1.15, 0.72, 0.95],
+    [11.88, WATER_Y - 0.02, 14.12, 1.2, 0.76, 1.0],
+    [8.02, WATER_Y + 0.14, 13.45, 0.85, 0.58, 0.82],
+    [12.08, WATER_Y + 0.16, 13.38, 0.9, 0.62, 0.86]
+  ].forEach(([bx, by, bz, sx, sy, sz], i) => {
+    const lipRock = new THREE.Mesh(boulderGeos[i % boulderGeos.length], wetRimMat);
+    lipRock.position.set(bx, by, bz);
+    lipRock.scale.set(sx, sy, sz);
+    lipRock.rotation.set(0.08 * i, i * 1.3, -0.06 * i);
+    lipRock.castShadow = true;
+    lipRock.receiveShadow = true;
+    world.add(lipRock);
+  });
+
+  // 5 varied parabolic breaking-up waterfalls (main river fall uses curved upstream spillover lip!)
   const falls = [
     makeWaterfall(world, -1.6, UPPER_CENTER.y + 0.15, -5.2, 10.35, 2.85, 0.12, '#78aec4', waterTex, { speed: 0.78, seed: 1.1, throwOut: 1.55 }),
-    makeWaterfall(world, 11.2, WATER_Y + 0.12, 15.1, 18.0, 3.25, 0.25, '#6ea4ba', waterTex, { speed: 0.94, seed: 2.7, throwOut: 2.1 }),
+    makeWaterfall(world, 10.05, WATER_Y - 0.01, 14.58, 18.0, 3.45, 0.07, '#6ea4ba', waterTex, { speed: 0.94, seed: 2.7, throwOut: 1.95, crestCurve: true }),
     makeWaterfall(world, -18.2, 0.35, 8.6, 16.5, 2.05, -0.58, '#7ab0c6', waterTex, { speed: 0.86, seed: 4.2, throwOut: 1.45 }),
     makeWaterfall(world, MINI_CENTER.x - 1.2, MINI_CENTER.y + 0.2, MINI_CENTER.z + 3.2, 10.5, 1.25, 0.22, '#86bace', waterTex, { speed: 0.72, seed: 5.5, throwOut: 1.15 }),
     makeWaterfall(world, 6.2, 3.8, -7.2, 4.3, 1.65, -0.25, '#82b6ca', waterTex, { speed: 1.05, seed: 6.9, throwOut: 1.05 })
