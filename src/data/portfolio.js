@@ -49,70 +49,81 @@ export const portfolio = {
       status: 'FLAGSHIP',
       role: 'Sole engineer — ML finetuning pipeline, Flutter UI, Kotlin services & llama.cpp ARMv8.6 build',
       summary:
-        'Offline Android voice assistant and UI agent bundling seven local models inside one signed APK with a finetuned Qwen2.5-0.5B router.',
+        'An offline Android voice assistant I built to run completely on the phone, with seven bundled models and my own finetuned Qwen2.5-0.5B and Whisper weights.',
       description:
-        'NORYX runs wake word ("Hey NORYX"), Silero VAD, Whisper Base ASR, Qwen2.5-0.5B intent routing, Kokoro English TTS, Piper Hindi TTS, and WeSpeaker voice matching on-device without internet or post-install model downloads. First launch unpacks 751.35 MiB of weights (729 files) with SHA-256 verification and keeps cloud calls locked off while listening.',
+        'NORYX listens for "Hey NORYX", transcribes your voice, figures out what you want, and talks back without needing internet or a model download screen. All seven models (859.49 MiB across 373 files) sit right inside one signed arm64 APK and verify themselves with SHA-256 on first open.',
       context:
-        'Most phone assistants stream microphone audio to cloud APIs or force users to download large weights after install. I wanted one self-contained signed arm64 APK (898.51 MiB) that works offline from first launch, understands English, Hinglish, Hindi, and Marathi voice commands, reads noisy Whisper transcripts reliably, and still treats every model output as an untrusted proposal behind deterministic Kotlin and Dart security checks.',
+        'I got tired of phone assistants sending every voice clip to a cloud server or making you download huge files after install. I wanted one APK I could sideload on my Realme RMX3853 that already works offline on the first open, still catches my words when I have a cold or there is noise around, and never lets a language model call someone or delete a note without asking me first.',
       process:
-        'The voice pipeline runs Zipformer2 GigaSpeech KWS (12 phonetic "@HEY_NORYX" variants verified against tokens.txt) into Silero VAD and Whisper Base int8 ASR, then routes simple commands instantly through ActionRouter and harder multilingual or screen-reading requests into the finetuned Qwen2.5-0.5B Q4_K_M router or 8-action Accessibility-tree UI agent. Pure-Dart SHA-256 stalled GGUF loading for 90+ seconds on CPU, so I moved hashing to Android MessageDigest on a background executor. Stock libggml-cpu.so shipped with zero SDOT or SMMLA ops, so I rebuilt llama.cpp with ARMv8.6 I8MM runtime dispatch (699 SDOT, 158 SMMLA, 8 FMLA_FP16). sherpa-onnx 2.0.4 removed espeak-ng and silenced both Piper and Kokoro voices, so I bundled the lexicon and switched to chunked AudioTrack streaming. The Qwen2.5-0.5B model was trained with SFT (4,431 combined rows: 3,963 router across 27 intents + 468 UI-agent steps, zero train/val/test leakage) and DPO (852 preference pairs), with 128 max-token default and a 90-second RAM-guarded warm state preserving Android\'s 20% memory reserve.',
+        'Simple commands like opening apps, checking battery, or toggling the flashlight skip the LLM completely and run straight in Dart. Anything trickier goes to my finetuned Qwen2.5-0.5B model (trained with SFT on 4,431 rows and DPO on 852 preference pairs) or an 8-action Accessibility screen agent that skips password fields and redacts OTP and card boxes. Earlier builds were slow and robotic, so I spent a full pass fixing the actual bottlenecks: I moved GGUF SHA-256 hashing from Dart (which froze loading for 90+ seconds) to Android MessageDigest, rebuilt llama.cpp with ARMv8.6 I8MM ops (699 SDOT, 158 SMMLA, 8 FMLA_FP16), replaced the default Whisper ASR with Moonshine Base EN for fast clean speech, finetuned Whisper Base EN on 3,120 noisy and blocked-nose clips as a switchable mode, and switched TTS to Kokoro v1.0 EN with its missing espeak-ng-data folder and proper Misaki lexicon. Splitting replies by sentence lets Kokoro start speaking the first line while it generates the second.',
       impact:
-        'On 489 entity-disjoint OOD router rows, SFT+DPO raised valid JSON from 57.67% to 100.0%, intent accuracy from 12.47% to 89.98%, macro F1 from 0.0884 to 0.8851, and slot exact match from 1.83% to 82.72%, while cutting hard-negative false triggers from 60.0% to 13.33%. On 106 unseen UI-agent steps it reached 99.06% action accuracy (105 / 106) and 100% on the 20-case safety gate. Installed and verified on a realme RMX3853 (SM7675, Android 16, 7.14 GiB RAM) with 689 ms cold start and 205 / 205 passing Flutter tests.',
+        'On 489 held-out router examples, finetuning took Qwen2.5-0.5B from 12.47% to 89.98% intent accuracy (100% valid JSON, up from 57.67%), slot exact match from 1.83% to 82.72%, and dropped false triggers on everyday talk from 60.0% to 13.33%. On 106 unseen UI-agent steps it got 105 right (99.06%) and passed all 20 safety prompts. Moonshine Base EN hit 0.45% WER at 440.7 ms average on CPU. The finetuned Whisper cold/noisy model brought blocked-nose WER down from 24.75% to 16.17% in PyTorch and 20.36% after INT8 quantization. All 211 Flutter tests pass and the new signed arm64 APK is 978.9 MB.',
       metrics: [
         { label: 'OOD Intent Acc', value: '89.98% (0.8851 F1)' },
-        { label: 'Valid JSON (OOD)', value: '100% (base 57.67%)' },
-        { label: 'UI-Agent Accuracy', value: '99.06% (105 / 106)' },
-        { label: 'Bundled Payload', value: '751.35 MiB · 729 files' },
-        { label: 'Signed APK', value: '898.51 MiB (arm64)' },
-        { label: 'Cold Start / Tests', value: '689 ms · 205 / 205' }
+        { label: 'UI-Agent Steps', value: '99.06% (105 / 106)' },
+        { label: 'Clean ASR', value: '0.45% WER · 440.7 ms' },
+        { label: 'Cold-Voice ASR', value: '24.75% → 16.17% HF' },
+        { label: 'Bundled Models', value: '7 · 859.49 MiB' },
+        { label: 'APK / Tests', value: '978.9 MB · 211 / 211' }
       ],
       detailSections: [
         {
-          heading: 'BUNDLED OFFLINE MODELS (7 MODELS · 751.35 MiB · 729 FILES)',
-          rows: [
-            { label: 'LLM Router', value: 'NORYX Qwen2.5-0.5B SFT+DPO (Q4_K_M GGUF v3, 379.38 MiB, 290 tensors, 151,936 vocab)' },
-            { label: 'Wake Word (KWS)', value: 'Zipformer2 GigaSpeech 3.3M EN int8 (5.01 MiB, 5 files, 12 @HEY_NORYX variants)' },
-            { label: 'Voice Activity (VAD)', value: 'Silero VAD FP32 ONNX (0.61 MiB, 1 file)' },
-            { label: 'Speech-to-Text (ASR)', value: 'Whisper Base Multilingual int8 (153.17 MiB, 3 files)' },
-            { label: 'English TTS', value: 'Kokoro English v0.19 int8 (150.63 MiB, 359 files incl. espeak-ng-data)' },
-            { label: 'Hindi TTS', value: 'Piper Hindi — Rohan medium int8 (34.62 MiB, 359 files incl. espeak-ng-data)' },
-            { label: 'Owner Voice', value: 'WeSpeaker VoxCeleb CAM++ 16 kHz (27.93 MiB — personalization only, never auth)' }
-          ],
-          note: 'All weights ship uncompressed inside the arm64 APK and unpack on first launch to app-private storage (filesDir) with streaming SHA-256 checks and atomic renames.'
-        },
-        {
-          heading: 'TRAINING DATASET & OOD BENCHMARKS (BASE → SFT → SFT+DPO)',
-          rows: [
-            { label: 'Dataset Splits', value: '3,963 router train / 213 val / 489 OOD · 468 UI-agent train / 58 val / 106 OOD · 852 DPO pairs (0 leakage)' },
-            { label: 'Intent Accuracy', value: '12.47% base → 89.78% SFT → 89.98% SFT+DPO' },
-            { label: 'Macro F1 / Slot EM', value: '0.0884 → 0.8851 F1 · 1.83% → 82.72% slot exact match' },
-            { label: 'Hard-Negative Triggers', value: '60.00% base → 13.33% SFT+DPO (lower is better)' },
-            { label: 'Call Confirm / Refusal', value: '92.79% call flag (SFT 93.69%) · 83.33% unsafe refusal (10 / 12)' },
-            { label: 'By Language (SFT+DPO)', value: 'EN 94.12% · MR Devanagari 93.75% · MR Roman 88.17% · HI Devanagari 88.10% · Hinglish 85.19%' },
-            { label: '1.00 F1 Intents (6)', value: 'draft_message, search_notes, delete_note, gemini_explicit, owner_voice, flashlight' },
-            { label: 'Parked Classifier', value: 'DistilBERT multilingual INT8 ONNX (129.45 MiB, 89.37% OOD acc, 0.8725 F1) — not bundled yet' }
+          heading: 'WHAT CHANGED IN THIS UPDATE (2026-12-26.1)',
+          items: [
+            'Switched to an English-only voice stack and removed the older Whisper multilingual model, Kokoro v0.19, and Piper Hindi Rohan. File count dropped from 729 to 373.',
+            'Made Moonshine Base EN (quantized) the default speech recognizer because it beat Whisper on both speed and clean accuracy (0.45% WER, 440.7 ms CPU average).',
+            'Added my finetuned Whisper Base EN Cold/Noisy model as a toggle inside Model Manager for when you sound congested or are in a loud room.',
+            'Moved TTS to Kokoro v1.0 EN (af_heart voice, 1.08x speed). Fixed two real bugs that made it sound robotic before: it was missing espeak-ng-data and reading the wrong v0.19 lexicon format. I also added 14 custom words (noryx, spinwave, whatsapp, gmail, wifi, qwen, and family terms), five selectable voices (Heart, Bella, Sarah, Michael, George), and sentence-by-sentence playback.',
+            'Grew the "Hey NORYX" wake-word list from 12 to 23 phonetic spellings to catch blocked-nose pronunciations like DORICKS, BORICKS, and NORIS.',
+            'Pushed the full app, ML scripts, Colab notebooks, and datasets to GitHub at one file per commit.'
           ]
         },
         {
-          heading: 'SECURITY, PRIVACY & HONEST CAVEATS',
+          heading: 'THE 7 MODELS INSIDE THE APK (859.49 MiB)',
+          rows: [
+            { label: 'Qwen2.5-0.5B (Finetuned)', value: 'Intent router & UI agent. Q4_K_M GGUF, 379.38 MiB, 290 tensors, 151,936 vocab. Kept untouched from the earlier run.' },
+            { label: 'Whisper Base EN (Finetuned)', value: 'Cold/noisy ASR option. Trained on 3,120 clips, INT8 export, 153.16 MiB. 20.36% cold WER vs 24.75% stock.' },
+            { label: 'Moonshine Base EN', value: 'Default clean ASR. Quantized .ort files, 134.75 MiB. 0.45% WER, 440.7 ms CPU average.' },
+            { label: 'Kokoro v1.0 EN', value: 'Neural voice output. INT8, 158.65 MiB (359 files with espeak-ng-data and Misaki lexicon). 5 English voices.' },
+            { label: 'Zipformer2 GigaSpeech 3.3M', value: 'Offline wake word ("Hey NORYX"). 5.01 MiB, 5 files, 23 cold-friendly phonetic variants.' },
+            { label: 'Silero VAD', value: 'Cuts silence before transcription. FP32 ONNX, 0.61 MiB.' },
+            { label: 'WeSpeaker CAM++', value: 'Speaker match profile for personalization only, never for security auth. 27.93 MiB.' }
+          ],
+          note: 'Everything is stored uncompressed in the APK so Android can extract it quickly to private app storage on first launch with SHA-256 verification.'
+        },
+        {
+          heading: 'WHAT I FINETUNED & HOW IT SCORED',
+          rows: [
+            { label: 'Qwen2.5-0.5B Router', value: '3,963 router + 468 UI-agent SFT rows and 852 DPO pairs (zero overlap across splits). Accuracy went 12.47% → 89.98%, valid JSON 57.67% → 100%.' },
+            { label: 'Router Languages', value: 'English 94.12%, Marathi (Devanagari) 93.75%, Marathi (Roman) 88.17%, Hindi (Devanagari) 88.10%, Hinglish 85.19%.' },
+            { label: 'Safety & False Triggers', value: 'Everyday-talk misfires dropped 60.00% → 13.33%. Model alone flagged 92.79% of call confirms and refused 83.33% of unsafe prompts.' },
+            { label: 'Whisper Base EN Cold/Noisy', value: '3,120 train clips in Colab. Blocked-nose WER fell 24.75% → 16.17% (HF) and 20.36% (INT8, 1,494 ms average).' },
+            { label: 'Clean Speech Test', value: '30 libri_clean clips on Colab CPU: Moonshine Base 0.45% (440.7 ms), Moonshine Tiny 3.36% (287.5 ms), Whisper EN 3.80% (1,113.3 ms).' },
+            { label: 'Kokoro v1.0 Speedup', value: 'Sentence chunking cut wait time before first audio from 7.972s to 3.864s on Colab CPU (af_heart, 1.08x).' },
+            { label: 'DistilBERT (Left Out)', value: 'Finetuned multilingual 27-intent INT8 classifier (129.45 MiB, 89.37% OOD acc, 0.8725 F1). Parked until I write a native runner.' },
+            { label: 'Phone Check', value: 'The previous build (2026-12-25.1) ran on a realme RMX3853 (Android 16, 7.14 GiB RAM) with a 689 ms cold start.' }
+          ]
+        },
+        {
+          heading: 'HONEST LIMITS & WHAT DID NOT WORK',
           items: [
-            'Deterministic code guardrails: because the LLM alone flagged 92.79% of call confirmations and refused 83.33% of unsafe prompts, ActionSecurityService, NoryxIntentExecutor, and NoryxAccessibilityService ignore needs_confirmation: false and enforce confirmation for calls, messages, note deletion, email sending, payments, orders, deletes, and Android permission taps.',
-            'Strict offline boundary: optional Gemini requests are blocked while the foreground wake-word mic is armed and never act as a silent fallback.',
-            'Screen privacy: the Accessibility tree serializer skips password fields and redacts OTP and card inputs before any UI-agent prompt is built.',
-            'Personalization scope: WeSpeaker CAM++ speaker matching only adjusts greetings/personalization and never unlocks protected actions.',
-            'Weakest SFT+DPO intents kept visible: morning_briefing (0.5714 F1, 0.40 recall), device_control (0.6667), refuse_unsafe (0.6667), device_ram (0.7500), email_action (0.8235), and list_reminders (0.8235).',
-            'Open gaps: sherpa-onnx has no official Marathi Piper voice yet; the 129.45 MiB DistilBERT ONNX classifier lacks a native bridge (and its tokenizer_config.json flags is_local: false, requiring explicit offline loading); eval-env latencies (394.25 ms p50 / 638.92 ms p95) are not on-device RMX3853 numbers; the 20/20 UI-agent safety-gate set is a small sample.'
+            'The model is not trusted on its own: because Qwen2.5 missed some call confirmations (92.79%) and unsafe refusals (83.33%), Kotlin and Dart ignore needs_confirmation: false and always ask before calling, texting, deleting notes, sending emails, paying, ordering, or tapping Android permissions.',
+            'Optional Gemini cloud calls stay hard-blocked whenever the wake-word mic is on, and the Accessibility reader skips passwords and masks OTP and card fields.',
+            'Piper TTS finetuning failed in Colab (piper_tts.train fit exited with code 1), so Kokoro v1.0 EN is the only bundled neural voice.',
+            'The cold-voice speaker benchmark came back empty ([]) from Colab, so I left WeSpeaker CAM++ untouched.',
+            'The new 2026-12-26.1 APK is built, signed, and zipaligned, but my phone was not plugged in yet, so live RMX3853 timings for this new voice bundle are still pending.',
+            'Weakest Qwen2.5 intents are morning_briefing (0.5714 F1), device_control (0.6667), and refuse_unsafe (0.6667), and the 129.45 MiB DistilBERT ONNX classifier still sits outside the APK.'
           ]
         }
       ],
-      tags: ['Flutter', 'Kotlin', 'llama.cpp', 'sherpa-onnx', 'Qwen2.5', 'ONNX', 'SQLite'],
+      tags: ['Flutter', 'Kotlin', 'llama.cpp', 'sherpa-onnx', 'Qwen2.5', 'Whisper', 'Kokoro', 'Moonshine'],
       image: './projects/noryx-home-armed.webp',
       gallery: [
         { src: './projects/noryx-home-armed.webp', caption: 'Home screen armed for "Hey NORYX"' },
         { src: './projects/noryx-model-manager.webp', caption: 'Model manager and live RMX3853 telemetry' },
         { src: './projects/noryx-lock-overlay.webp', caption: 'Dark lock-screen wake overlay' }
       ],
-      url: null,
+      url: 'https://github.com/princevyas01/NORYX-Mobile',
       liveUrl: null
     },
     {
