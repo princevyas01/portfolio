@@ -146,24 +146,45 @@ export function createWaterTextures() {
  * Curved parabolic waterfall sheet leaving the lip horizontally, widening gently downward.
  * uv.y = 1 at lip, 0 at bottom (so fall = 1 - uv.y).
  */
-function buildWaterfallSheetGeo(width, height, depthOffset = 0, throwOut = 1.45, segsX = 16, segsY = 28) {
+function buildWaterfallSheetGeo(width, height, depthOffset = 0, throwOut = 1.45, segsX = 16, segsY = 30, crestCurve = false) {
   const positions = [];
   const uvs = [];
   const indices = [];
 
   for (let iy = 0; iy <= segsY; iy++) {
-    const v = iy / segsY; // 0 = bottom, 1 = top lip
+    const v = iy / segsY; // 0 = bottom, 1 = upstream lip
     const fall = 1.0 - v; // 0 at lip -> 1 at bottom
-    const spreadW = width * (1.0 + Math.pow(fall, 1.15) * 0.36);
-    // Ballistic parabolic arc leaping cleanly OVER the rocky overhang lip!
-    const zCurve = 0.45 + Math.pow(fall, 0.54) * (throwOut + 0.95) + depthOffset;
-    const y = v * height;
+    let spreadW;
+    let zCurve;
+    let y;
+    if (crestCurve) {
+      // Smooth continuous roll-over lip starting horizontally 1.15m upstream inside the river
+      // so there is ZERO gap, step, or cardboard overhang between river and falling curtain.
+      const lipSpan = 0.16;
+      if (fall < lipSpan) {
+        const lt = fall / lipSpan; // 0 = upstream horizontal, 1 = cliff crest edge
+        const easeDown = lt * lt;
+        spreadW = width * (0.94 + lt * 0.06);
+        zCurve = -1.15 * (1.0 - lt) + lt * 0.12 + depthOffset * lt;
+        y = height - easeDown * 0.22;
+      } else {
+        const dt = (fall - lipSpan) / (1.0 - lipSpan);
+        spreadW = width * (1.0 + Math.pow(dt, 1.15) * 0.34);
+        zCurve = 0.12 + Math.pow(dt, 0.56) * (throwOut + 0.85) + depthOffset;
+        y = (height - 0.22) * (1.0 - dt);
+      }
+    } else {
+      spreadW = width * (1.0 + Math.pow(fall, 1.15) * 0.36);
+      // Ballistic parabolic arc leaping cleanly OVER the rocky overhang lip!
+      zCurve = 0.45 + Math.pow(fall, 0.54) * (throwOut + 0.95) + depthOffset;
+      y = v * height;
+    }
 
     for (let ix = 0; ix <= segsX; ix++) {
       const u = ix / segsX;
       const x = (u - 0.5) * spreadW;
       // Gentle convex ribbon bulge in center for rich parallax silhouette
-      const bow = Math.sin(u * Math.PI) * (0.14 + fall * 0.16);
+      const bow = Math.sin(u * Math.PI) * (crestCurve ? (0.04 + fall * 0.18) : (0.14 + fall * 0.16));
       positions.push(x, y, zCurve + bow);
       uvs.push(u, v);
     }
@@ -192,7 +213,7 @@ function buildWaterfallSheetGeo(width, height, depthOffset = 0, throwOut = 1.45,
  * - dual scrolling tileable noise breaks sheet into wispy falling ribbons
  * - soft feathered lateral edges & smooth fade into drifting mist (zero rectangle outline!)
  */
-function createRealisticWaterfallMaterial(noiseTex, { speed = 0.85, opacity = 0.86, tintHex = WATER_CONFIG.fallWaterLight, seed = 0, isOuter = false } = {}) {
+function createRealisticWaterfallMaterial(noiseTex, { speed = 0.85, opacity = 0.86, tintHex = WATER_CONFIG.fallWaterLight, seed = 0, isOuter = false, blendUpstream = false } = {}) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -207,7 +228,8 @@ function createRealisticWaterfallMaterial(noiseTex, { speed = 0.85, opacity = 0.
       uTint: { value: new THREE.Color(tintHex) },
       uFoam: { value: new THREE.Color(WATER_CONFIG.fallFoamColor) },
       uSunTint: { value: new THREE.Color('#ffd3a8') },
-      uIsOuter: { value: isOuter ? 1.0 : 0.0 }
+      uIsOuter: { value: isOuter ? 1.0 : 0.0 },
+      uBlendUpstream: { value: blendUpstream ? 1.0 : 0.0 }
     },
     vertexShader: `
       uniform float uTime;
@@ -233,6 +255,7 @@ function createRealisticWaterfallMaterial(noiseTex, { speed = 0.85, opacity = 0.
       uniform vec3 uFoam;
       uniform vec3 uSunTint;
       uniform float uIsOuter;
+      uniform float uBlendUpstream;
       varying vec2 vUv;
 
       void main() {
@@ -256,16 +279,20 @@ function createRealisticWaterfallMaterial(noiseTex, { speed = 0.85, opacity = 0.
         float erodeMask = smoothstep(erodeThresh - 0.18, erodeThresh + 0.26, streamField);
 
         // Soft foamy lip crest + gentle bottom fade dissolving into mist (zero hard cutoff!)
-        float lipFoam = (1.0 - smoothstep(0.0, 0.18, fall)) * (0.72 + n1.g * 0.38);
+        float lipFoam = uBlendUpstream > 0.5
+          ? smoothstep(0.06, 0.22, fall) * (1.0 - smoothstep(0.22, 0.42, fall)) * (0.72 + n1.g * 0.38)
+          : (1.0 - smoothstep(0.0, 0.18, fall)) * (0.72 + n1.g * 0.38);
         float bottomFade = 1.0 - smoothstep(0.56, 0.98, fall);
-        float topFade = smoothstep(0.0, 0.05, fall);
+        float topFade = uBlendUpstream > 0.5 ? smoothstep(0.0, 0.12, fall) : smoothstep(0.0, 0.05, fall);
 
         // Color mixes deep translucent slate-teal -> aerated sky tint -> warm golden-kissed foam
-        float foamAmt = clamp(lipFoam * 0.95 + smoothstep(0.45, 0.86, streamField) * 0.82 + uIsOuter * 0.28, 0.0, 1.0);
+        float crestFoam = uBlendUpstream > 0.5 ? smoothstep(0.08, 0.22, fall) * (1.0 - smoothstep(0.24, 0.44, fall)) : 0.0;
+        float foamAmt = clamp(lipFoam * 0.95 + crestFoam * 0.45 + smoothstep(0.45, 0.86, streamField) * 0.82 + uIsOuter * 0.28, 0.0, 1.0);
         vec3 waterCol = mix(uDeep, uTint, 0.45 + 0.45 * (1.0 - fall));
-        vec3 col = mix(waterCol, mix(uFoam, uSunTint, 0.18), foamAmt);
+        vec3 col = mix(waterCol, mix(uFoam, uSunTint, 0.14), foamAmt);
 
-        float alpha = uOpacity * edgeMask * mix(erodeMask, 1.0, lipFoam * 0.65) * bottomFade * topFade;
+        float upstreamSolid = uBlendUpstream > 0.5 ? (1.0 - smoothstep(0.10, 0.24, fall)) : 0.0;
+        float alpha = uOpacity * edgeMask * mix(erodeMask, 1.0, max(lipFoam * 0.65, upstreamSolid * 0.55)) * bottomFade * topFade;
         if (alpha < 0.015) discard;
         gl_FragColor = vec4(col, alpha);
       }
@@ -276,18 +303,18 @@ function createRealisticWaterfallMaterial(noiseTex, { speed = 0.85, opacity = 0.
 /**
  * Multi-layer curved breaking-up waterfall with lip foam, peeling side spray, and soft mist (NO glow discs!).
  */
-export function buildWaterfall(parent, x, yTop, z, height, width, rotY = 0, waterTex, { speed = 0.85, seed = 0, tintHex = WATER_CONFIG.fallWaterLight, throwOut = 1.45 } = {}) {
+export function buildWaterfall(parent, x, yTop, z, height, width, rotY = 0, waterTex, { speed = 0.85, seed = 0, tintHex = WATER_CONFIG.fallWaterLight, throwOut = 1.45, crestCurve = false } = {}) {
   const group = new THREE.Group();
   group.position.set(x, yTop - height, z);
   group.rotation.y = rotY;
   group.userData.hotspot = 'experience';
 
-  const innerMat = createRealisticWaterfallMaterial(waterTex.noiseTex, { speed, opacity: 0.84, tintHex, seed, isOuter: false });
-  const outerMat = createRealisticWaterfallMaterial(waterTex.noiseTex, { speed: speed * 1.18, opacity: 0.56, tintHex: '#9ed2e6', seed: seed + 3.1, isOuter: true });
+  const innerMat = createRealisticWaterfallMaterial(waterTex.noiseTex, { speed, opacity: crestCurve ? 0.90 : 0.84, tintHex, seed, isOuter: false, blendUpstream: crestCurve });
+  const outerMat = createRealisticWaterfallMaterial(waterTex.noiseTex, { speed: speed * 1.18, opacity: crestCurve ? 0.58 : 0.56, tintHex: '#9ed2e6', seed: seed + 3.1, isOuter: true, blendUpstream: crestCurve });
 
   // Inner dense parabolic curtain + outer offset aerated veil
-  const innerMesh = new THREE.Mesh(buildWaterfallSheetGeo(width, height, 0.0, throwOut), innerMat);
-  const outerMesh = new THREE.Mesh(buildWaterfallSheetGeo(width * 0.94, height, 0.22, throwOut * 1.08), outerMat);
+  const innerMesh = new THREE.Mesh(buildWaterfallSheetGeo(width, height, 0.0, throwOut, 16, 30, crestCurve), innerMat);
+  const outerMesh = new THREE.Mesh(buildWaterfallSheetGeo(width * 0.94, height, 0.18, throwOut * 1.06, 16, 30, crestCurve), outerMat);
   group.add(innerMesh, outerMesh);
 
   // Soft wispy drifting mist puffs at lip & dissolving bottom (NO bright glow rings/discs!)
@@ -409,11 +436,11 @@ export function createPondWaterMaterial(waterTex, { isStream = false } = {}) {
 
   const mat = new THREE.MeshStandardMaterial({
     color: WATER_CONFIG.pondShallowColor,
-    roughness: WATER_CONFIG.pondRoughness,
-    metalness: 0.14,
-    envMapIntensity: WATER_CONFIG.pondEnvIntensity,
+    roughness: isStream ? 0.16 : WATER_CONFIG.pondRoughness,
+    metalness: isStream ? 0.08 : 0.14,
+    envMapIntensity: isStream ? 0.85 : WATER_CONFIG.pondEnvIntensity,
     transparent: true,
-    opacity: 0.72,
+    opacity: isStream ? 0.86 : 0.72,
     depthWrite: false
   });
 
@@ -483,9 +510,18 @@ export function createPondWaterMaterial(waterTex, { isStream = false } = {}) {
         diffuseColor.rgb += vec3(0.55, 0.65, 0.7) * clamp(_rip * 0.35, 0.0, 0.42);
         // Crystal clear edges (~0.32 alpha), slightly richer middle (~0.62) so koi always read clearly!
         float _shoreFoam = uIsStream > 0.5 ? 0.0 : smoothstep(0.90, 0.99, _edgeDist) * 0.22;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.82, 0.85), _shoreFoam);
-        float _fresnelApprox = pow(1.0 - max(dot(normalize(vViewPosition), normalize(vNormal)), 0.0), 3.0);
-        diffuseColor.a = clamp(mix(0.30, 0.62, _depth) + _fresnelApprox * 0.34 + _rip * 0.12 + _shoreFoam * 0.5, 0.24, 0.92);`
+        if (uIsStream > 0.5) {
+          // Softly accelerate stream color into foamy aerated crest water before the cliff drop!
+          float _lipPrep = smoothstep(12.2, 14.3, vPondWorldPos.z);
+          float _edgeSoft = smoothstep(0.0, 0.14, vPondUv.x) * (1.0 - smoothstep(0.86, 1.0, vPondUv.x));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.87, 0.92), _lipPrep * 0.55);
+          float _lipAlphaFade = 1.0 - smoothstep(13.9, 14.48, vPondWorldPos.z);
+          diffuseColor.a = clamp(mix(0.46, 0.82, _edgeSoft) * _lipAlphaFade, 0.0, 0.92);
+        } else {
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.82, 0.85), _shoreFoam);
+          float _fresnelApprox = pow(1.0 - max(dot(normalize(vViewPosition), normalize(vNormal)), 0.0), 3.0);
+          diffuseColor.a = clamp(mix(0.30, 0.62, _depth) + _fresnelApprox * 0.34 + _rip * 0.12 + _shoreFoam * 0.5, 0.24, 0.92);
+        }`
       )
       .replace(
         '#include <normal_fragment_maps>',
