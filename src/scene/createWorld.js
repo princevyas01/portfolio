@@ -1710,6 +1710,10 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
     }
 
     updatePoints();
+    shadowFrameTick++;
+    if (shadowFrameTick === 1 || (assetsReady && shadowFrameTick % 6 === 0)) {
+      renderer.shadowMap.needsUpdate = true;
+    }
     renderer.info.reset();
     pipeline.render(delta);
     lastRenderInfo = {
@@ -1732,25 +1736,30 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
   let rafId = null;
   let running = true;
   let tabPaused = false;
+  let externalPaused = false;
+  let shadowFrameTick = 0;
   function animate(timestamp) {
-    if (!running || tabPaused) return;
+    if (!running || tabPaused || externalPaused) return;
     update(timestamp);
     rafId = requestAnimationFrame(animate);
   }
-  const handleVisibilityChange = () => {
-    if (document.hidden) {
-      tabPaused = true;
+  function syncLoopState() {
+    const shouldRun = running && !tabPaused && !externalPaused;
+    if (!shouldRun) {
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
         rafId = null;
       }
-    } else if (running && tabPaused) {
-      tabPaused = false;
+    } else if (rafId === null) {
       timer.reset();
       lastFpsSample = performance.now();
       frameCounter = 0;
       rafId = requestAnimationFrame(animate);
     }
+  }
+  const handleVisibilityChange = () => {
+    tabPaused = document.hidden;
+    syncLoopState();
   };
   document.addEventListener('visibilitychange', handleVisibilityChange);
   rafId = requestAnimationFrame(animate);
@@ -1807,6 +1816,16 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
     setPointsVisible(flag) {
       pointsVisible = Boolean(flag);
       updatePoints();
+    },
+    setPaused(flag) {
+      externalPaused = Boolean(flag);
+      syncLoopState();
+    },
+    focusSpotImmediate(key) {
+      clearHover();
+      cancelPendingArrival();
+      setFocusedSpot(key);
+      flyTo(key, 0.01);
     },
     isRainEnabled() {
       return weatherSys.rainEnabled;
