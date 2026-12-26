@@ -207,7 +207,7 @@ const contentBuilders = {
   contact: contactContent
 };
 
-export function createPanelController({ onNavigate, onClose } = {}) {
+export function createPanelController({ onNavigate, onClose, onRouteChange } = {}) {
   const view = document.getElementById('story-view');
   const backButton = document.getElementById('story-back');
   const prevButton = document.getElementById('story-prev');
@@ -219,37 +219,48 @@ export function createPanelController({ onNavigate, onClose } = {}) {
   const content = document.getElementById('story-content');
   let active = null;
 
+  function showProjectDetail(slug, { syncUrl = true } = {}) {
+    const p = portfolio.projects.find((item) => item.slug === slug);
+    if (!p) return false;
+    content.innerHTML = projectDetailHTML(p);
+    content.parentElement.scrollTop = 0;
+    content.querySelector('#story-project-list-back')?.addEventListener('click', () => {
+      content.innerHTML = projectsListHTML();
+      content.parentElement.scrollTop = 0;
+      wireDynamicHandlers();
+      onRouteChange?.('projects', null, { push: true });
+    });
+    if (syncUrl) onRouteChange?.('projects', p.slug, { push: true });
+    return true;
+  }
+
+  function showCertDetail(certIdx, { syncUrl = true } = {}) {
+    const idx = Number(certIdx);
+    const c = Number.isInteger(idx) ? portfolio.certifications[idx] : null;
+    if (!c) return false;
+    content.innerHTML = certDetailHTML(c);
+    content.parentElement.scrollTop = 0;
+    content.querySelector('#story-cert-list-back')?.addEventListener('click', () => {
+      content.innerHTML = certificationsContent();
+      content.parentElement.scrollTop = 0;
+      wireDynamicHandlers();
+      onRouteChange?.('certifications', null, { push: true });
+    });
+    if (syncUrl) onRouteChange?.('certifications', String(idx), { push: true });
+    return true;
+  }
+
   function wireDynamicHandlers() {
     content.querySelectorAll('[data-stop-prop]').forEach((a) => {
       a.addEventListener('click', (e) => e.stopPropagation());
     });
     content.querySelectorAll('[data-open-project]').forEach((card) => {
-      const openCase = () => {
-        const p = portfolio.projects.find((item) => item.slug === card.dataset.openProject);
-        if (!p) return;
-        content.innerHTML = projectDetailHTML(p);
-        content.parentElement.scrollTop = 0;
-        content.querySelector('#story-project-list-back')?.addEventListener('click', () => {
-          content.innerHTML = projectsListHTML();
-          content.parentElement.scrollTop = 0;
-          wireDynamicHandlers();
-        });
-      };
+      const openCase = () => showProjectDetail(card.dataset.openProject, { syncUrl: true });
       card.addEventListener('click', openCase);
       card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCase(); } });
     });
     content.querySelectorAll('[data-open-cert]').forEach((card) => {
-      const openCert = () => {
-        const c = portfolio.certifications[Number(card.dataset.openCert)];
-        if (!c) return;
-        content.innerHTML = certDetailHTML(c);
-        content.parentElement.scrollTop = 0;
-        content.querySelector('#story-cert-list-back')?.addEventListener('click', () => {
-          content.innerHTML = certificationsContent();
-          content.parentElement.scrollTop = 0;
-          wireDynamicHandlers();
-        });
-      };
+      const openCert = () => showCertDetail(card.dataset.openCert, { syncUrl: true });
       card.addEventListener('click', openCert);
       card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCert(); } });
     });
@@ -332,7 +343,7 @@ export function createPanelController({ onNavigate, onClose } = {}) {
     if (notify) onClose?.();
   }
 
-  function open(key) {
+  function open(key, { projectSlug = null, certIndex = null, syncUrl = true } = {}) {
     const meta = sectionMeta[key];
     const builder = contentBuilders[key];
     if (!meta || !builder) return;
@@ -344,8 +355,15 @@ export function createPanelController({ onNavigate, onClose } = {}) {
     content.innerHTML = builder();
     content.parentElement.scrollTop = 0;
     wireDynamicHandlers();
+    let activeSub = null;
+    if (key === 'projects' && projectSlug && showProjectDetail(projectSlug, { syncUrl: false })) {
+      activeSub = projectSlug;
+    } else if (key === 'certifications' && certIndex !== null && certIndex !== undefined && showCertDetail(certIndex, { syncUrl: false })) {
+      activeSub = String(certIndex);
+    }
     view.classList.add('is-open');
     view.setAttribute('aria-hidden', 'false');
+    if (syncUrl) onRouteChange?.(key, activeSub, { push: true });
   }
 
   function step(delta) {
