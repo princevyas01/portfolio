@@ -981,12 +981,35 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
   const pond = new THREE.Mesh(new THREE.CircleGeometry(1, 56), waterMat);
   pond.rotation.x = -Math.PI / 2; pond.scale.set(6.0, 4.5, 1); pond.position.set(3.2, WATER_Y, -3.4);
   pond.userData.hotspot = 'experience'; world.add(pond);
+  // Build stream ribbon in XY using y = -z so rotation.x = -Math.PI / 2 maps
+  // it forward into +Z (pond SE edge -> under Contact bridge -> waterfall lip).
   const streamShape = new THREE.Shape();
-  streamShape.moveTo(4.0, -1.0); streamShape.quadraticCurveTo(6.2, 4.5, 9.2, 15.2);
-  streamShape.lineTo(13.2, 15.2); streamShape.quadraticCurveTo(9.4, 4.5, 7.6, -1.0); streamShape.closePath();
-  const stream = new THREE.Mesh(new THREE.ShapeGeometry(streamShape, 20), streamMat);
-  stream.rotation.x = -Math.PI / 2; stream.position.y = WATER_Y - 0.03;
-  stream.userData.hotspot = 'experience'; world.add(stream);
+  const zSteps = 22;
+  const zStart = -2.0;
+  const zEnd = 15.45;
+  const leftPts = [];
+  const rightPts = [];
+  for (let i = 0; i <= zSteps; i++) {
+    const u = i / zSteps;
+    const z = zStart + u * (zEnd - zStart);
+    const st = clamp((z + 0.8) / 14.5, 0, 1);
+    let cx = 5.4 + st * 5.8 + Math.sin(st * Math.PI * 1.4) * 1.3;
+    // Gently align river mouth with the waterfall crest centered at (11.2, 15.1).
+    const mouthBlend = smoothstep(11.0, 15.1, z);
+    cx = cx * (1 - mouthBlend) + 11.2 * mouthBlend;
+    const halfW = i < 3 ? 2.35 : 1.95 + mouthBlend * 0.25;
+    leftPts.push([cx - halfW, -z]);
+    rightPts.push([cx + halfW, -z]);
+  }
+  streamShape.moveTo(leftPts[0][0], leftPts[0][1]);
+  for (let i = 1; i < leftPts.length; i++) streamShape.lineTo(leftPts[i][0], leftPts[i][1]);
+  for (let i = rightPts.length - 1; i >= 0; i--) streamShape.lineTo(rightPts[i][0], rightPts[i][1]);
+  streamShape.closePath();
+  const stream = new THREE.Mesh(new THREE.ShapeGeometry(streamShape, 4), streamMat);
+  stream.rotation.x = -Math.PI / 2;
+  stream.position.y = WATER_Y - 0.01;
+  stream.userData.hotspot = 'experience';
+  world.add(stream);
   buildPondBedDetails(world, random);
   buildWaterfallSources(world, waterMat, floatingRockMat, UPPER_CENTER, MINI_CENTER, random, pbr.cliff);
   makePondReeds(world, random);
