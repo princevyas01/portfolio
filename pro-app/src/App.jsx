@@ -17,6 +17,18 @@ import { ScrollTrigger } from './lib/motion'
 
 const SECTION_IDS = ['hero', 'about', 'projects', 'skills', 'education', 'contact']
 
+function notifyParentRoute(hashValue) {
+  if (typeof window === 'undefined' || !window.parent || window.parent === window) return
+  try {
+    window.parent.postMessage(
+      { type: 'noryx-pro-route', hash: hashValue || '' },
+      window.location.origin
+    )
+  } catch {
+    // Ignore cross-origin host restrictions when embedded elsewhere.
+  }
+}
+
 function parseLocation() {
   if (typeof window === 'undefined') {
     return { route: 'home', slug: null }
@@ -151,7 +163,9 @@ export default function App() {
         if (postCommit) postCommit()
       })
 
-      vt.finished.finally(() => {
+      vt.ready?.catch(() => {})
+      vt.updateCallbackDone?.catch(() => {})
+      vt.finished.catch(() => {}).finally(() => {
         clearSharedTransitionNames()
         setTransitionProjectSlug(null)
       })
@@ -164,7 +178,9 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    notifyParentRoute(window.location.hash)
     const syncLocation = () => {
+      notifyParentRoute(window.location.hash)
       const prevState = locationStateRef.current
       const nextState = parseLocation()
       const sharedSlug =
@@ -289,6 +305,7 @@ export default function App() {
           window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
         }
       }
+      notifyParentRoute(targetHash)
 
       const prevState = locationStateRef.current
       const nextState = parseLocation()
