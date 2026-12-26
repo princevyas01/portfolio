@@ -5,9 +5,9 @@ export const QUALITY_CONFIG = {
   tiers: {
     high: {
       aoEnabled: true,
-      aoHalfRes: false,
-      shadowSize: 2048,
-      maxDpr: 1.75,
+      aoHalfRes: true,
+      shadowSize: 1536,
+      maxDpr: 1.5,
       bladeRatio: 1.0,
       petalRatio: 1.0,
       rainRatio: 1.0
@@ -15,18 +15,18 @@ export const QUALITY_CONFIG = {
     medium: {
       aoEnabled: true,
       aoHalfRes: true,
-      shadowSize: 1536,
-      maxDpr: 1.5,
-      bladeRatio: 0.72,
+      shadowSize: 1024,
+      maxDpr: 1.25,
+      bladeRatio: 0.78,
       petalRatio: 0.75,
-      rainRatio: 0.72
+      rainRatio: 0.7
     },
     low: {
       aoEnabled: false,
       aoHalfRes: true,
       shadowSize: 1024,
-      maxDpr: 1.25,
-      bladeRatio: 0.42,
+      maxDpr: 1.0,
+      bladeRatio: 0.55,
       petalRatio: 0.45,
       rainRatio: 0.45
     }
@@ -542,7 +542,7 @@ export function createQualityManager({ isMobile = false, pipeline, renderer, sun
       if (pipeline.n8aoPass?.configuration) {
         pipeline.n8aoPass.configuration.halfRes = cfg.aoHalfRes;
       }
-      pipeline.setSize(window.innerWidth, window.innerHeight, Math.min(cfg.maxDpr, isMobile ? 1.5 : 1.75));
+      pipeline.setSize(window.innerWidth, window.innerHeight, Math.min(cfg.maxDpr, isMobile ? 1.25 : 1.5));
     } else if (renderer) {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.maxDpr));
     }
