@@ -29,8 +29,8 @@ export const PIPELINE_CONFIG = {
   skyYaw: HDR_SUN_PHI - TARGET_SUN_PHI,
   envIntensity: 0.8,
   bgIntensity: 0.76,
-  maxDprDesktop: 1.75,
-  maxDprMobile: 1.5,
+  maxDprDesktop: 1.5,
+  maxDprMobile: 1.25,
   sun: {
     color: '#FFB27A',
     intensity: 3.0,
@@ -123,6 +123,8 @@ export function createRenderer(canvas, { isMobile = false } = {}) {
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   // Required so post-processing multi-pass totals remain accurate per frame.
   renderer.info.autoReset = false;
   return renderer;
@@ -225,7 +227,7 @@ export function createPipeline(renderer, scene, camera, { isMobile = false, isla
   n8aoPass.configuration.distanceFalloff = PIPELINE_CONFIG.ao.distanceFalloff;
   n8aoPass.configuration.color = new THREE.Color(PIPELINE_CONFIG.ao.color);
   n8aoPass.configuration.gammaCorrection = false;
-  n8aoPass.configuration.halfRes = isMobile;
+  n8aoPass.configuration.halfRes = true;
   n8aoPass.setQualityMode(isMobile ? 'Low' : 'Medium');
   composer.addPass(n8aoPass);
 
@@ -256,7 +258,7 @@ export function createPipeline(renderer, scene, camera, { isMobile = false, isla
   composer.addPass(gradePass);
 
   const smaaEffect = new SMAAEffect({
-    preset: isMobile ? SMAAPreset.MEDIUM : SMAAPreset.HIGH
+    preset: isMobile ? SMAAPreset.LOW : SMAAPreset.MEDIUM
   });
   const smaaPass = new EffectPass(camera, smaaEffect);
   composer.addPass(smaaPass);
