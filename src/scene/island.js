@@ -6,9 +6,9 @@ const TAU = Math.PI * 2;
 
 export const ISLAND_CONFIG = {
   palette: {
-    grassDeep: '#3F5A24',
-    grassMid: '#66802F',
-    grassWarm: '#97A84A',
+    grassDeep: '#2e4d1b',
+    grassMid: '#4f7328',
+    grassWarm: '#7fa13c',
     soilDark: '#4A3C33',
     rockMid: '#7d6958',
     rockLight: '#9e8a76',
@@ -413,12 +413,26 @@ export function createMeadowGroundMaterial(groundPbr) {
   const mat = new THREE.MeshStandardMaterial({
     map: groundPbr.map,
     normalMap: groundPbr.normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(0.75, 0.75),
     roughnessMap: groundPbr.roughnessMap,
-    roughness: 0.94,
+    roughness: 0.92,
     metalness: 0.0,
     vertexColors: true
   });
+  // Convert brown forest_ground_04 albedo into luminance-driven lush green turf
+  // so organic texture detail remains while zero bare brown dirt shows between blades.
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#ifdef USE_MAP
+        vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+        float _turfLum = dot( sampledDiffuseColor.rgb, vec3(0.299, 0.587, 0.114) );
+        vec3 _turfCol = mix(vec3(0.26, 0.44, 0.14), vec3(0.68, 0.88, 0.34), clamp(_turfLum * 2.35, 0.0, 1.0));
+        diffuseColor.rgb *= _turfCol;
+      #endif`
+    );
+  };
+  mat.customProgramCacheKey = () => 'sakura-lush-turf-ground-v1';
   return mat;
 }
 
@@ -471,22 +485,15 @@ export function buildSculptedIsland({
       topUvs.push(x * 0.065 + 0.5, z * 0.065 + 0.5);
 
       const n = fbm(x * 0.14 + seedOffset, z * 0.14 - seedOffset, 3) * 0.5 + 0.5;
-      const c = cDeep.clone().lerp(cMid, clamp(0.25 + n * 0.75, 0, 1));
-      if (y > 0.65) c.lerp(cWarm, clamp((y - 0.65) * 0.42, 0, 0.5));
+      const c = cDeep.clone().lerp(cMid, clamp(0.32 + n * 0.68, 0, 1));
+      if (y > 0.65) c.lerp(cWarm, clamp((y - 0.65) * 0.48, 0, 0.55));
       if (isMain) {
-        // Expose slightly warmer soil around pond rim, sword courtyard, pagoda base & torii approach.
-        if (y < WATER_Y + 0.48) c.lerp(cSoil, clamp((WATER_Y + 0.48 - y) * 0.85, 0, 0.88));
-        const dCourt = Math.hypot(x - 3.8, z - 6.2);
-        if (dCourt < 5.0) c.lerp(cSoil, (1 - smoothstep(2.6, 5.0, dCourt)) * 0.52);
-        const dPagoda = Math.hypot(x - 14.2, z + 1.8);
-        if (dPagoda < 4.2) c.lerp(cSoil, (1 - smoothstep(2.2, 4.2, dPagoda)) * 0.48);
-        const dTorii = Math.hypot(x + 13.8, z - 5.2);
-        if (dTorii < 3.6) c.lerp(cSoil, (1 - smoothstep(1.2, 3.6, dTorii)) * 0.45);
+        // Keep the pond bed dark mossy green instead of painting brown dirt across the meadow.
+        if (y < WATER_Y + 0.12) c.lerp(cSoil, clamp((WATER_Y + 0.12 - y) * 1.15, 0, 0.65));
       }
-      // Subtle earthy blend right at the jagged rim edge.
-      if (t > 0.90) c.lerp(cSoil, smoothstep(0.90, 1.0, t) * 0.34);
-      // Brighten slightly to pair nicely with CC0 forest_ground_04 albedo.
-      c.multiplyScalar(1.38);
+      // Subtle deeper moss tone at the jagged rim edge (no bare dirt ring).
+      if (t > 0.92) c.lerp(cDeep, smoothstep(0.92, 1.0, t) * 0.32);
+      c.multiplyScalar(1.48);
       topColors.push(c.r, c.g, c.b);
     }
   }
