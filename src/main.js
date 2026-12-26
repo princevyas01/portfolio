@@ -22,19 +22,59 @@ let audioUnlocked = false;
 let currentMode = 'chooser';
 let proLoaded = false;
 
-function viewFromLocation() {
-  if (window.location.hash === '#pro') return 'professional';
-  if (window.location.hash === '#creative') return 'creative';
-  return 'chooser';
+const CREATIVE_SECTIONS = new Set(['intro', 'about', 'projects', 'experience', 'skills', 'certifications', 'contact']);
+let currentProSub = '';
+let lastProIframeHash = null;
+
+function parseAppRoute() {
+  const raw = (window.location.hash || '').replace(/^#\/?/, '').trim();
+  if (!raw) return { view: 'chooser', section: null, sub: null };
+  const parts = raw.split('/').filter(Boolean);
+  const head = parts[0];
+  if (head === 'pro') {
+    const rest = parts.slice(1).join('/');
+    return { view: 'professional', section: null, sub: rest };
+  }
+  if (head === 'creative') {
+    const section = parts[1] && CREATIVE_SECTIONS.has(parts[1]) ? parts[1] : null;
+    const sub = section && parts[2] !== undefined ? parts.slice(2).join('/') : null;
+    return { view: 'creative', section, sub };
+  }
+  return { view: 'chooser', section: null, sub: null };
 }
 
-function setHistoryView(view, { replace = false } = {}) {
+function buildHashForRoute(route) {
+  if (route.view === 'professional') {
+    const clean = (route.sub || '').replace(/^#?\/?/, '');
+    return clean ? `#pro/${clean}` : '#pro';
+  }
+  if (route.view === 'creative') {
+    if (!route.section) return '#creative';
+    return route.sub ? `#creative/${route.section}/${route.sub}` : `#creative/${route.section}`;
+  }
+  return '';
+}
+
+function toProIframeHash(sub) {
+  const clean = (sub || '').replace(/^#?\/?/, '');
+  if (!clean) return '';
+  if (clean.startsWith('projects/')) return `#/${clean}`;
+  return `#${clean}`;
+}
+
+function fromProIframeHash(iframeHash) {
+  return (iframeHash || '').replace(/^#\/?/, '');
+}
+
+function setHistoryRoute(route, { replace = false } = {}) {
   const base = window.location.pathname + window.location.search;
-  const url = view === 'professional' ? `${base}#pro` : view === 'creative' ? `${base}#creative` : base;
+  const hash = buildHashForRoute(route);
+  const url = hash ? `${base}${hash}` : base;
+  const currentHash = window.location.hash || '';
   if (replace) {
-    history.replaceState({ view }, '', url);
-  } else if (history.state?.view !== view) {
-    history.pushState({ view }, '', url);
+    history.replaceState({ route }, '', url);
+  } else if (currentHash !== hash) {
+    history.pushState({ route }, '', url);
   }
 }
 
@@ -45,7 +85,7 @@ const world = createWorld({
   onSelect: (key) => {
     if (currentMode !== 'creative') return;
     mobileIdentity?.classList.add('is-hidden');
-    story.open(key);
+    story.open(key, { syncUrl: true });
   },
   onBackgroundClick: () => {
     if (story.active) story.close({ notify: true });
@@ -54,9 +94,16 @@ const world = createWorld({
 
 const story = createPanelController({
   onNavigate: (key) => world.selectHotspot(key, { openOnArrive: true }),
+  onRouteChange: (section, sub, { push = true } = {}) => {
+    if (currentMode !== 'creative') return;
+    setHistoryRoute({ view: 'creative', section, sub }, { replace: !push });
+  },
   onClose: () => {
     world.clearHover();
-    if (currentMode === 'creative') mobileIdentity?.classList.remove('is-hidden');
+    if (currentMode === 'creative') {
+      mobileIdentity?.classList.remove('is-hidden');
+      setHistoryRoute({ view: 'creative', section: null, sub: null }, { replace: false });
+    }
     world.flyTo('home');
   }
 });
@@ -81,14 +128,16 @@ function openChooser({ syncHistory = true } = {}) {
   arrivalWhisper.classList.add('is-hidden');
   mobileIdentity?.classList.add('is-hidden');
   world.setChooserFraming(true);
+  world.setPaused(false);
   chooser.classList.remove('is-hidden');
   if (syncHistory) {
-    setHistoryView('chooser');
+    setHistoryRoute({ view: 'chooser', section: null, sub: null });
   }
 }
 
-function enterProfessionalMode({ syncHistory = true } = {}) {
+function enterProfessionalMode({ syncHistory = true, sub = '', replace = false } = {}) {
   currentMode = 'professional';
+  currentProSub = (sub || '').replace(/^#?\/?/, '');
   music.stop();
   world.cancelPendingArrival();
   world.clearFocusedSpot();
@@ -96,22 +145,25 @@ function enterProfessionalMode({ syncHistory = true } = {}) {
   world.clearHover();
   world.setPointsVisible(false);
   world.setChooserFraming(false);
+  world.setPaused(true);
   chooser.classList.add('is-hidden');
   creativeSocials.classList.add('is-hidden');
   arrivalWhisper.classList.add('is-hidden');
   mobileIdentity?.classList.add('is-hidden');
-  if (!proLoaded) {
-    proIframe.src = './pro/index.html';
+  const iframeHash = toProIframeHash(currentProSub);
+  if (!proLoaded || (lastProIframeHash !== iframeHash && syncHistory === false)) {
+    proIframe.src = `./pro/index.html${iframeHash}`;
     proLoaded = true;
+    lastProIframeHash = iframeHash;
   }
   proView.classList.add('is-open');
   proView.setAttribute('aria-hidden', 'false');
   if (syncHistory) {
-    setHistoryView('professional');
+    setHistoryRoute({ view: 'professional', section: null, sub: currentProSub }, { replace });
   }
 }
 
-function enterCreativeMode({ syncHistory = true } = {}) {
+function enterCreativeMode({ syncHistory = true, section = null, sub = null, replace = false } = {}) {
   currentMode = 'creative';
   unlockAudioOnce();
   if (!music.muted) music.start().catch(() => {});
@@ -120,46 +172,72 @@ function enterCreativeMode({ syncHistory = true } = {}) {
   chooser.classList.add('is-hidden');
   creativeSocials.classList.remove('is-hidden');
   arrivalWhisper.classList.remove('is-hidden');
-  mobileIdentity?.classList.remove('is-hidden');
   arrivalWhisper.style.animation = 'none';
   void arrivalWhisper.offsetWidth;
   arrivalWhisper.style.animation = '';
-  world.enterCreative();
+  world.setPaused(false);
+  if (section) {
+    world.setChooserFraming(false);
+    world.setPointsVisible(true);
+    world.focusSpotImmediate(section);
+    mobileIdentity?.classList.add('is-hidden');
+    story.open(section, {
+      projectSlug: section === 'projects' ? sub : null,
+      certIndex: section === 'certifications' ? sub : null,
+      syncUrl: false
+    });
+  } else {
+    story.close({ notify: false });
+    mobileIdentity?.classList.remove('is-hidden');
+    world.enterCreative();
+  }
   if (syncHistory) {
-    setHistoryView('creative');
+    setHistoryRoute({ view: 'creative', section, sub }, { replace });
   }
 }
 
-choosePro.addEventListener('click', () => enterProfessionalMode());
-choosePro.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enterProfessionalMode(); } });
+// Keep parent URL hash in sync with navigation inside the Pro view iframe.
+window.addEventListener('message', (event) => {
+  if (event.origin !== window.location.origin) return;
+  if (event.source !== proIframe.contentWindow) return;
+  if (!event.data || event.data.type !== 'noryx-pro-route') return;
+  if (currentMode !== 'professional') return;
+  const sub = fromProIframeHash(event.data.hash);
+  currentProSub = sub;
+  lastProIframeHash = toProIframeHash(sub);
+  setHistoryRoute({ view: 'professional', section: null, sub }, { replace: true });
+});
+
+choosePro.addEventListener('click', () => enterProfessionalMode({ sub: currentProSub }));
+choosePro.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enterProfessionalMode({ sub: currentProSub }); } });
 chooseCreative.addEventListener('click', () => enterCreativeMode());
 chooseCreative.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enterCreativeMode(); } });
 
-switchToProBtn?.addEventListener('click', () => enterProfessionalMode());
-proToChooser?.addEventListener('click', () => {
-  openChooser({ syncHistory: true });
-});
+switchToProBtn?.addEventListener('click', () => enterProfessionalMode({ sub: currentProSub }));
+proToChooser?.addEventListener('click', () => openChooser({ syncHistory: true }));
 proToCreative?.addEventListener('click', () => enterCreativeMode());
 
-window.addEventListener('popstate', (event) => {
-  const next = event.state?.view || viewFromLocation();
-  if (next === 'professional') {
-    enterProfessionalMode({ syncHistory: false });
-  } else if (next === 'creative') {
-    enterCreativeMode({ syncHistory: false });
+function applyRoute(route, { syncHistory = false, replace = false } = {}) {
+  if (route.view === 'professional') {
+    enterProfessionalMode({ syncHistory, sub: route.sub, replace });
+  } else if (route.view === 'creative') {
+    enterCreativeMode({ syncHistory, section: route.section, sub: route.sub, replace });
   } else {
-    openChooser({ syncHistory: false });
+    openChooser({ syncHistory });
   }
+}
+
+window.addEventListener('popstate', (event) => {
+  const next = event.state?.route || parseAppRoute();
+  applyRoute(next, { syncHistory: false });
 });
 
-// Stamp initial history entry cleanly so pressing Back from a view returns to chooser
-const initialView = viewFromLocation();
-if (initialView === 'chooser') {
-  setHistoryView('chooser', { replace: true });
+// Restore the exact view, section, or open project on page reload!
+const initialRoute = parseAppRoute();
+if (initialRoute.view === 'chooser') {
+  setHistoryRoute({ view: 'chooser', section: null, sub: null }, { replace: true });
 } else {
-  setHistoryView('chooser', { replace: true });
-  if (initialView === 'professional') enterProfessionalMode({ syncHistory: true });
-  if (initialView === 'creative') enterCreativeMode({ syncHistory: true });
+  applyRoute(initialRoute, { syncHistory: true, replace: true });
 }
 creativeContactBtn?.addEventListener('click', () => world.selectHotspot('contact', { openOnArrive: true }));
 musicToggleBtn?.addEventListener('click', async () => {
