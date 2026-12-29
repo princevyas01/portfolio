@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { WATER_Y, clamp, terrainHeight } from './geometry.js';
 import { seededRandom } from './textures.js';
+import { attachAtmosphericShader } from './shaderEffects.js';
 import {
   makeDeer,
   makeFox,
@@ -125,10 +126,20 @@ function attachContactShadow(group, tex, radius = 0.8) {
 }
 
 function normalizeGroundMaterials(group) {
+  let idx = 0;
   group.traverse((c) => {
     if (c.isMesh && c.material && c.material.isMeshStandardMaterial) {
       c.material.roughness = Math.max(0.76, c.material.roughness);
       c.material.metalness = 0.0;
+      if (!c.material.userData?.shaderUniforms) {
+        attachAtmosphericShader(c.material, {
+          key: `wildlife-${idx++}`,
+          cloudStrength: 0.95,
+          wetnessScale: 0.25,
+          backlightColor: '#ffd4a6',
+          backlightStrength: 0.14
+        });
+      }
     }
   });
 }
