@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WATER_Y, clamp, smoothstep, fbm, buildTaperedBranch, mainIslandRadius, terrainHeight } from './geometry.js';
 import { seededRandom } from './textures.js';
+import { SHARED_SHADER_UNIFORMS, GLSL_NOISE_LIB, attachAtmosphericShader, createWindDepthMaterial } from './shaderEffects.js';
 
 const TAU = Math.PI * 2;
 
@@ -218,7 +219,10 @@ export function createTriplanarRockMaterial(cliffPbr, groundPbr, waterfallSource
     uFallPos: { value: fallPositions },
     uWetness: { value: 0.25 }, // Subtle post-rain dampness (Spec §2); modulated in Phase 10
     uIsFloating: { value: isFloating ? 1.0 : 0.0 },
-    uLipY: { value: 0.2 }
+    uLipY: { value: 0.2 },
+    uSeTime: SHARED_SHADER_UNIFORMS.uTime,
+    uSeSunDir: SHARED_SHADER_UNIFORMS.uSunDir,
+    uSeCloudStrength: SHARED_SHADER_UNIFORMS.uCloudShadowStrength
   };
 
   mat.onBeforeCompile = (shader) => {
@@ -283,6 +287,9 @@ export function createTriplanarRockMaterial(cliffPbr, groundPbr, waterfallSource
         uniform float uWetness;
         uniform float uIsFloating;
         uniform float uLipY;
+        uniform float uSeTime;
+        uniform vec3 uSeSunDir;
+        uniform float uSeCloudStrength;
         varying vec3 vTriLocalPos;
         varying vec3 vTriLocalNorm;
         varying vec3 vTriWorldPos;
@@ -291,6 +298,7 @@ export function createTriplanarRockMaterial(cliffPbr, groundPbr, waterfallSource
         varying vec3 vTriL2V1;
         varying vec3 vTriL2V2;
         varying float vRimDepth;
+        ${GLSL_NOISE_LIB}
 
         float triHash(vec2 p) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -355,24 +363,41 @@ export function createTriplanarRockMaterial(cliffPbr, groundPbr, waterfallSource
         vec3 _mossCol = texture2D(uMossDiff, vTriLocalPos.xz * uMossScale).rgb * (uMossTint * 2.15);
         _rockCol = mix(_rockCol, _mossCol, _mossMask * 0.92);
 
-        // Darken tapering underside for strong floating silhouette grounding.
+        // Darken tapering underside for strong floating silhouette grounding (lift slightly so strata & cracks read in cloud shadows!).
         float _underDark = uIsFloating < 0.5
-          ? mix(1.0, 0.34, smoothstep(0.30, 0.95, vRimDepth) * clamp(-_wn.y * 0.5 + 0.65, 0.2, 1.0))
-          : mix(1.0, 0.46, clamp(-_wn.y * 0.65 + 0.25, 0.0, 1.0));
+          ? mix(1.0, 0.52, smoothstep(0.30, 0.95, vRimDepth) * clamp(-_wn.y * 0.5 + 0.65, 0.2, 1.0))
+          : mix(1.0, 0.58, clamp(-_wn.y * 0.65 + 0.25, 0.0, 1.0));
         _rockCol *= _underDark;
 
-        // Wet darkened streaks beside/below each waterfall + light post-rain dampness.
-        float _wetMask = uWetness * smoothstep(-0.2, 0.75, _wn.y) * 0.45;
+        // Wet darkened streaks beside/below each waterfall + animated shimmering trickle runoff + post-rain dampness.
+        float _wetMask = uWetness * smoothstep(-0.2, 0.75, _wn.y) * 0.52;
+        float _trickle = 0.0;
         for (int i = 0; i < ${MAX_FALLS}; i++) {
           vec3 _fp = uFallPos[i];
           if (_fp.x < 1000.0) {
             float _dxz = length(vTriWorldPos.xz - _fp.xz);
             float _below = smoothstep(_fp.y + 1.4, _fp.y - 0.8, vTriWorldPos.y);
-            float _streak = (1.0 - smoothstep(1.2, 4.2 + _n1 * 1.4, _dxz)) * _below;
-            _wetMask = max(_wetMask, _streak * (0.72 + _n2 * 0.28));
+            float _streak = (1.0 - smoothstep(1.2, 4.4 + _n1 * 1.4, _dxz)) * _below;
+            _wetMask = max(_wetMask, _streak * (0.76 + _n2 * 0.24));
+            float _runoff = smoothstep(0.42, 0.82, triNoise(vec2((vTriWorldPos.x + vTriWorldPos.z) * 1.9, vTriWorldPos.y * 0.7 + uSeTime * 2.15)));
+            _trickle = max(_trickle, _streak * _runoff * (1.0 - smoothstep(0.55, 0.95, abs(_wn.y))));
           }
         }
-        _rockCol *= mix(1.0, 0.52, _wetMask);
+        _rockCol *= mix(1.0, 0.48, _wetMask);
+        _rockCol += vec3(0.18, 0.22, 0.25) * _trickle * 0.55;
+
+        // Soft drifting cloud shadow gobo locked with the meadow & architecture
+        float _triCloud = seCloudShadow(vTriWorldPos, uSeSunDir, uSeTime, uSeCloudStrength);
+        _rockCol *= _triCloud;
+
+        // Subtle animated shoreline caustics right where cliff stone meets main pond water
+        if (uIsFloating < 0.5 && vTriWorldPos.y < ${(WATER_Y + 0.35).toFixed(3)} && vTriWorldPos.y > ${(WATER_Y - 1.5).toFixed(3)}) {
+          float _dPond = length((vTriWorldPos.xz - vec2(3.2, -3.4)) / vec2(7.0, 5.5));
+          if (_dPond < 1.25) {
+            float _wC = seCaustics(vTriWorldPos.xz, uSeTime) * smoothstep(1.25, 0.75, _dPond) * smoothstep(${(WATER_Y + 0.35).toFixed(3)}, ${(WATER_Y - 0.1).toFixed(3)}, vTriWorldPos.y);
+            _rockCol += vec3(0.42, 0.72, 0.78) * _wC * 0.58 * _triCloud;
+          }
+        }
 
         diffuseColor.rgb = _rockCol;`
       )
@@ -381,8 +406,8 @@ export function createTriplanarRockMaterial(cliffPbr, groundPbr, waterfallSource
         `float _rTri = triSampleRough(uRockRough, vTriLocalPos, _bw, uRockScale);
         float _rMoss = texture2D(uMossRough, vTriLocalPos.xz * uMossScale).g;
         float roughnessFactor = mix(_rTri * 0.95, _rMoss * 0.98, _mossMask * 0.85);
-        roughnessFactor = mix(roughnessFactor, 0.20, _wetMask * 0.88);
-        roughnessFactor = clamp(roughnessFactor, 0.16, 0.98);`
+        roughnessFactor = mix(roughnessFactor, 0.14, clamp(_wetMask * 0.9 + _trickle * 0.65, 0.0, 1.0));
+        roughnessFactor = clamp(roughnessFactor, 0.12, 0.98);`
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -404,8 +429,9 @@ export function createTriplanarRockMaterial(cliffPbr, groundPbr, waterfallSource
       );
   };
 
-  mat.customProgramCacheKey = () => `sakura-triplanar-rock-v2-${isFloating ? 'f' : 'i'}`;
+  mat.customProgramCacheKey = () => `sakura-triplanar-rock-v3-${isFloating ? 'f' : 'i'}`;
   mat.userData.uniforms = uniforms;
+  mat.userData.shaderUniforms = true;
   return mat;
 }
 
@@ -420,8 +446,19 @@ export function createMeadowGroundMaterial(groundPbr) {
     vertexColors: true
   });
   // Convert brown forest_ground_04 albedo into luminance-driven lush green turf
-  // so organic texture detail remains while zero bare brown dirt shows between blades.
-  mat.onBeforeCompile = (shader) => {
+  // while keeping organic texture detail, then layer cloud shadows, wet puddles & shoreline caustics!
+  attachAtmosphericShader(mat, {
+    key: 'meadow-ground',
+    cloudStrength: 1.05,
+    wetnessScale: 0.72,
+    puddles: true,
+    causticsNearWater: true,
+    waterY: WATER_Y
+  });
+  const _prevGroundCompile = mat.onBeforeCompile;
+  const _prevGroundKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (shader, renderer) => {
+    _prevGroundCompile(shader, renderer);
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <map_fragment>',
       `#ifdef USE_MAP
@@ -432,7 +469,7 @@ export function createMeadowGroundMaterial(groundPbr) {
       #endif`
     );
   };
-  mat.customProgramCacheKey = () => 'sakura-lush-turf-ground-v1';
+  mat.customProgramCacheKey = () => `${_prevGroundKey()}|sakura-lush-turf-ground-v2`;
   return mat;
 }
 
@@ -609,14 +646,30 @@ export function buildSculptedIsland({
   tuftGeo.translate(0, -0.34, 0);
   tuftGeo.computeVertexNormals();
 
-  const tuftMat = new THREE.MeshStandardMaterial({
-    map: grassLipCard,
-    alphaTest: 0.44,
-    side: THREE.DoubleSide,
-    roughness: 0.9,
-    metalness: 0.0
-  });
+  const tuftMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: grassLipCard,
+      alphaTest: 0.44,
+      side: THREE.DoubleSide,
+      roughness: 0.9,
+      metalness: 0.0
+    }),
+    {
+      key: 'lip-tuft',
+      cloudStrength: 0.95,
+      wetnessScale: 0.25,
+      windAmp: 0.09,
+      windFreq: 1.55,
+      windHeightBase: -1.0,
+      windHeightSpan: 1.4,
+      backlightColor: '#d0da6a',
+      backlightStrength: 0.16
+    }
+  );
   const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, lipTuftCount);
+  tufts.customDepthMaterial = createWindDepthMaterial(grassLipCard, {
+    alphaTest: 0.44, windAmp: 0.09, windFreq: 1.55, windHeightBase: -1.0, windHeightSpan: 1.4, key: 'lip-tuft'
+  });
   tufts.castShadow = true;
   tufts.receiveShadow = true;
   const dummy = new THREE.Object3D();
@@ -660,13 +713,16 @@ export function buildSculptedIsland({
  */
 export function makeExposedRoots(parent, radiusFn, heightFn, barkPbr, { count = 10, seed = 404, offset = new THREE.Vector3() } = {}) {
   const rand = seededRandom(seed);
-  const rootMat = new THREE.MeshStandardMaterial({
-    map: barkPbr.map,
-    normalMap: barkPbr.normalMap,
-    roughnessMap: barkPbr.roughnessMap,
-    color: '#7d5f47',
-    roughness: 0.92
-  });
+  const rootMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: barkPbr.map,
+      normalMap: barkPbr.normalMap,
+      roughnessMap: barkPbr.roughnessMap,
+      color: '#7d5f47',
+      roughness: 0.92
+    }),
+    { key: 'exposed-root', cloudStrength: 0.95, wetnessScale: 0.48 }
+  );
 
   const group = new THREE.Group();
   group.position.copy(offset);
@@ -724,13 +780,29 @@ export function makeExposedRoots(parent, radiusFn, heightFn, barkPbr, { count = 
  * Clustered curved vines of varying length/thickness with instanced leaf cards & gentle sway.
  */
 export function makeSculptedCliffVines(parent, random, vineLeafCard) {
-  const vineStemMat = new THREE.MeshStandardMaterial({ color: '#45542b', roughness: 0.92 });
-  const leafMat = new THREE.MeshStandardMaterial({
-    map: vineLeafCard,
-    alphaTest: 0.42,
-    side: THREE.DoubleSide,
-    roughness: 0.85
-  });
+  const vineStemMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({ color: '#45542b', roughness: 0.92 }),
+    { key: 'vine-stem', cloudStrength: 0.9, wetnessScale: 0.35 }
+  );
+  const leafMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: vineLeafCard,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.85
+    }),
+    {
+      key: 'vine-leaf',
+      cloudStrength: 0.9,
+      wetnessScale: 0.25,
+      windAmp: 0.08,
+      windFreq: 1.35,
+      windHeightBase: -0.4,
+      windHeightSpan: 0.8,
+      backlightColor: '#c8d96e',
+      backlightStrength: 0.16
+    }
+  );
   const leafGeo = new THREE.PlaneGeometry(0.68, 0.78);
   const vineGroup = new THREE.Group();
   const swayingStrands = [];
@@ -893,12 +965,25 @@ export function makeCliffShelfClusters(parent, rockMat, fernCard, grassLipCard) 
     fPos.setZ(i, Math.pow(t, 1.6) * 0.72);
   }
   frondGeo.computeVertexNormals();
-  const frondMat = new THREE.MeshStandardMaterial({
-    map: fernCard,
-    alphaTest: 0.44,
-    side: THREE.DoubleSide,
-    roughness: 0.86
-  });
+  const frondMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: fernCard,
+      alphaTest: 0.44,
+      side: THREE.DoubleSide,
+      roughness: 0.86
+    }),
+    {
+      key: 'cliff-fern',
+      cloudStrength: 0.95,
+      wetnessScale: 0.28,
+      windAmp: 0.1,
+      windFreq: 1.45,
+      windHeightBase: 0.0,
+      windHeightSpan: 1.25,
+      backlightColor: '#c6de72',
+      backlightStrength: 0.18
+    }
+  );
 
   const frondMatrices = [];
   const frondColors = [];
@@ -1068,15 +1153,18 @@ export function makeSteppingStonePath(parent, waypoints, stonePbr, grassLipCard,
     shapes.push(geo);
   }
 
-  const stoneMat = new THREE.MeshStandardMaterial({
-    map: stonePbr.map,
-    normalMap: stonePbr.normalMap,
-    normalScale: new THREE.Vector2(1.0, 1.0),
-    roughnessMap: stonePbr.roughnessMap,
-    color: '#b8a898',
-    roughness: 0.86,
-    metalness: 0.0
-  });
+  const stoneMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: stonePbr.map,
+      normalMap: stonePbr.normalMap,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+      roughnessMap: stonePbr.roughnessMap,
+      color: '#b8a898',
+      roughness: 0.86,
+      metalness: 0.0
+    }),
+    { key: 'stepping-stone', cloudStrength: 1.0, wetnessScale: 0.88 }
+  );
 
   const curve = new THREE.CatmullRomCurve3(waypoints.map(([x, z]) => new THREE.Vector3(x, terrainHeight(x, z), z)));
   const count = Math.max(4, Math.floor(curve.getLength() / 1.28));
@@ -1116,13 +1204,16 @@ export function makeSteppingStonePath(parent, waypoints, stonePbr, grassLipCard,
 
   if (mossMatrices.length > 0 && grassLipCard) {
     const mossGeo = new THREE.PlaneGeometry(1.0, 1.0);
-    const mossMat = new THREE.MeshStandardMaterial({
-      map: grassLipCard,
-      alphaTest: 0.45,
-      color: ISLAND_CONFIG.palette.grassMid,
-      side: THREE.DoubleSide,
-      roughness: 0.92
-    });
+    const mossMat = attachAtmosphericShader(
+      new THREE.MeshStandardMaterial({
+        map: grassLipCard,
+        alphaTest: 0.45,
+        color: ISLAND_CONFIG.palette.grassMid,
+        side: THREE.DoubleSide,
+        roughness: 0.92
+      }),
+      { key: 'step-moss', cloudStrength: 1.0, wetnessScale: 0.4 }
+    );
     const mossInst = new THREE.InstancedMesh(mossGeo, mossMat, mossMatrices.length);
     mossInst.receiveShadow = true;
     mossMatrices.forEach((m, i) => mossInst.setMatrixAt(i, m));
