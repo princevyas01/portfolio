@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WATER_Y, clamp, fbm, mainIslandRadius, terrainHeight, buildTaperedBranch } from './geometry.js';
 import { seededRandom } from './textures.js';
+import { SHARED_SHADER_UNIFORMS, GLSL_NOISE_LIB, attachAtmosphericShader, createWindDepthMaterial } from './shaderEffects.js';
 
 const TAU = Math.PI * 2;
 
@@ -210,7 +211,10 @@ function attachGrassWindShader(material, { swayScale = 1.0, rootTipGradient = tr
     uTime: { value: 0 },
     uSwayScale: { value: swayScale },
     uRootCol: { value: new THREE.Color(GRASS_CONFIG.palette.rootDark) },
-    uTipCol: { value: new THREE.Color(GRASS_CONFIG.palette.tipSun) }
+    uTipCol: { value: new THREE.Color(GRASS_CONFIG.palette.tipSun) },
+    uSeSunDir: SHARED_SHADER_UNIFORMS.uSunDir,
+    uSeCloudStrength: SHARED_SHADER_UNIFORMS.uCloudShadowStrength,
+    uSeWetness: SHARED_SHADER_UNIFORMS.uWetness
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -221,7 +225,8 @@ function attachGrassWindShader(material, { swayScale = 1.0, rootTipGradient = tr
         uniform float uTime;
         uniform float uSwayScale;
         varying float vBladeUvY;
-        varying float vWindGust;`
+        varying float vWindGust;
+        varying vec3 vGrassWorldPos;`
       )
       .replace(
         '#include <begin_vertex>',
@@ -240,32 +245,53 @@ function attachGrassWindShader(material, { swayScale = 1.0, rootTipGradient = tr
         transformed.x += _disp * _bend;
         transformed.z += _disp * 0.55 * _bend;
         transformed.y -= abs(_disp) * 0.24 * _bend;
-        vWindGust = _gust;`
+        vWindGust = _gust;
+        vec4 _gWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          _gWp = instanceMatrix * _gWp;
+        #endif
+        vGrassWorldPos = (modelMatrix * _gWp).xyz;`
       );
 
-    if (rootTipGradient) {
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          uniform vec3 uRootCol;
-          uniform vec3 uTipCol;
-          varying float vBladeUvY;
-          varying float vWindGust;`
-        )
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          // Darker olive-forest root shading -> lighter warmer sunlit golden tips, shimmering subtly in gusts.
-          vec3 _rootTint = diffuseColor.rgb * 0.38;
-          vec3 _tipTint = diffuseColor.rgb * vec3(1.36, 1.38, 0.78);
-          diffuseColor.rgb = mix(_rootTint, _tipTint, smoothstep(0.0, 0.92, vBladeUvY));
-          diffuseColor.rgb *= (0.94 + vWindGust * 0.14 * vBladeUvY);`
-        );
-    }
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;
+        uniform vec3 uRootCol;
+        uniform vec3 uTipCol;
+        uniform vec3 uSeSunDir;
+        uniform float uSeCloudStrength;
+        uniform float uSeWetness;
+        varying float vBladeUvY;
+        varying float vWindGust;
+        varying vec3 vGrassWorldPos;
+        ${GLSL_NOISE_LIB}`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float _gCloud = seCloudShadow(vGrassWorldPos, uSeSunDir, uTime, uSeCloudStrength);
+        ${rootTipGradient ? `
+        vec3 _rootTint = diffuseColor.rgb * 0.36;
+        vec3 _tipTint = diffuseColor.rgb * vec3(1.38, 1.40, 0.78);
+        diffuseColor.rgb = mix(_rootTint, _tipTint, smoothstep(0.0, 0.92, vBladeUvY));
+        diffuseColor.rgb *= (0.94 + vWindGust * 0.16 * vBladeUvY);` : ''}
+        diffuseColor.rgb *= _gCloud;`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        vec3 _gvDir = normalize(vViewPosition);
+        vec3 _gsunV = normalize(mat3(viewMatrix) * uSeSunDir);
+        float _gBack = pow(clamp(dot(_gvDir, -_gsunV), 0.0, 1.0), 2.5) * vBladeUvY;
+        float _gCloudEm = seCloudShadow(vGrassWorldPos, uSeSunDir, uTime, uSeCloudStrength);
+        totalEmissiveRadiance += vec3(0.42, 0.38, 0.14) * _gBack * (0.28 + 0.18 * uSeWetness) * _gCloudEm;`
+      );
   };
-  material.customProgramCacheKey = () => `sakura-grass-wind-v1-${rootTipGradient ? 'rt' : 'plain'}-${swayScale.toFixed(2)}`;
+  material.customProgramCacheKey = () => `sakura-grass-wind-v2-${rootTipGradient ? 'rt' : 'plain'}-${swayScale.toFixed(2)}`;
   material.userData.windUniforms = uniforms;
+  material.userData.shaderUniforms = true;
   return uniforms;
 }
 
@@ -426,24 +452,30 @@ export function buildMeadowFlora(parent, { random, isMobile = false, floraTex, f
   // Layer 4b: Full clover groundcover carpet to eliminate bare ground gaps from top-down angles
   const cloverGeo = new THREE.PlaneGeometry(1.18, 1.18);
   cloverGeo.rotateX(-Math.PI / 2);
-  const cloverMat = new THREE.MeshStandardMaterial({
-    map: floraTex.cloverCard,
-    alphaTest: 0.45,
-    side: THREE.DoubleSide,
-    roughness: 0.9
-  });
+  const cloverMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: floraTex.cloverCard,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+      roughness: 0.9
+    }),
+    { key: 'clover', cloudStrength: 1.0, wetnessScale: 0.45 }
+  );
   const cloverMesh = new THREE.InstancedMesh(cloverGeo, cloverMat, cloverCount);
   cloverMesh.castShadow = false;
   cloverMesh.receiveShadow = true;
 
   // Fallen pink sakura petals on the ground beneath the hero tree
   const groundPetalGeo = new THREE.PlaneGeometry(0.24, 0.24);
-  const groundPetalMat = new THREE.MeshStandardMaterial({
-    map: petalTex,
-    alphaTest: 0.4,
-    side: THREE.DoubleSide,
-    roughness: 0.82
-  });
+  const groundPetalMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: petalTex,
+      alphaTest: 0.4,
+      side: THREE.DoubleSide,
+      roughness: 0.82
+    }),
+    { key: 'ground-petal', cloudStrength: 1.0, wetnessScale: 0.4 }
+  );
   const groundPetals = new THREE.InstancedMesh(groundPetalGeo, groundPetalMat, isMobile ? 200 : 420);
   groundPetals.receiveShadow = true;
 
@@ -584,13 +616,21 @@ export function buildMeadowFlora(parent, { random, isMobile = false, floraTex, f
 /**
  * Replace lumpy flower bushes with woody hidden branching twigs surrounded by leaf + petal alpha cards!
  */
+const _bushMatCache = { twig: null, leaf: new Map(), petal: new Map(), leafDepth: new Map(), petalDepth: new Map() };
+
 export function makeSculptedFlowerBush(parent, x, z, scale, petalTex, leafCard, tintHex, rand, baseY = null) {
   const group = new THREE.Group();
   const y0 = baseY !== null ? baseY : terrainHeight(x, z);
   group.position.set(x, y0, z);
 
-  // Hidden woody inner twig frame
-  const twigMat = new THREE.MeshStandardMaterial({ color: '#4A2E1F', roughness: 0.94 });
+  // Hidden woody inner twig frame (shared cached material with cloud shadow)
+  if (!_bushMatCache.twig) {
+    _bushMatCache.twig = attachAtmosphericShader(
+      new THREE.MeshStandardMaterial({ color: '#4A2E1F', roughness: 0.94 }),
+      { key: 'bush-twig', cloudStrength: 1.0, wetnessScale: 0.3 }
+    );
+  }
+  const twigMat = _bushMatCache.twig;
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * TAU + rand() * 0.6;
     const h = (0.58 + rand() * 0.35) * scale;
@@ -603,29 +643,73 @@ export function makeSculptedFlowerBush(parent, x, z, scale, petalTex, leafCard, 
     group.add(new THREE.Mesh(buildTaperedBranch(curve, 0.045 * scale, 0.012 * scale, 5, 4), twigMat));
   }
 
-  // Dense inner leafy foliage cards
+  // Dense inner leafy foliage cards (sway + cloud shadow + backlit rim)
   const leafGeo = new THREE.PlaneGeometry(0.92 * scale, 0.92 * scale);
-  const leafMat = new THREE.MeshStandardMaterial({
-    map: leafCard,
-    alphaTest: 0.44,
-    side: THREE.DoubleSide,
-    roughness: 0.86
-  });
+  let leafMat = _bushMatCache.leaf.get(leafCard.uuid);
+  if (!leafMat) {
+    leafMat = attachAtmosphericShader(
+      new THREE.MeshStandardMaterial({
+        map: leafCard,
+        alphaTest: 0.44,
+        side: THREE.DoubleSide,
+        roughness: 0.86
+      }),
+      {
+        key: 'bush-leaf',
+        cloudStrength: 0.95,
+        wetnessScale: 0.28,
+        windAmp: 0.075,
+        windFreq: 1.45,
+        windHeightBase: -0.35,
+        windHeightSpan: 0.85,
+        backlightColor: '#bfd46a',
+        backlightStrength: 0.16
+      }
+    );
+    _bushMatCache.leaf.set(leafCard.uuid, leafMat);
+    _bushMatCache.leafDepth.set(
+      leafCard.uuid,
+      createWindDepthMaterial(leafCard, { alphaTest: 0.44, windAmp: 0.075, windFreq: 1.45, windHeightBase: -0.35, windHeightSpan: 0.85, key: 'bush-leaf' })
+    );
+  }
   const leafCount = 16;
   const leafMesh = new THREE.InstancedMesh(leafGeo, leafMat, leafCount);
+  leafMesh.customDepthMaterial = _bushMatCache.leafDepth.get(leafCard.uuid);
   leafMesh.castShadow = true;
   leafMesh.receiveShadow = true;
 
   // Outer delicate petal cluster cards around twig tips
   const petalGeo = new THREE.PlaneGeometry(0.86 * scale, 0.86 * scale);
-  const petalMat = new THREE.MeshStandardMaterial({
-    map: petalTex,
-    alphaTest: 0.42,
-    side: THREE.DoubleSide,
-    roughness: 0.8
-  });
+  let petalMat = _bushMatCache.petal.get(petalTex.uuid);
+  if (!petalMat) {
+    petalMat = attachAtmosphericShader(
+      new THREE.MeshStandardMaterial({
+        map: petalTex,
+        alphaTest: 0.42,
+        side: THREE.DoubleSide,
+        roughness: 0.8
+      }),
+      {
+        key: 'bush-petal',
+        cloudStrength: 0.95,
+        wetnessScale: 0.22,
+        windAmp: 0.095,
+        windFreq: 1.75,
+        windHeightBase: -0.35,
+        windHeightSpan: 0.85,
+        backlightColor: '#ffd4bc',
+        backlightStrength: 0.22
+      }
+    );
+    _bushMatCache.petal.set(petalTex.uuid, petalMat);
+    _bushMatCache.petalDepth.set(
+      petalTex.uuid,
+      createWindDepthMaterial(petalTex, { alphaTest: 0.42, windAmp: 0.095, windFreq: 1.75, windHeightBase: -0.35, windHeightSpan: 0.85, key: 'bush-petal' })
+    );
+  }
   const petalCount = 14;
   const petalMesh = new THREE.InstancedMesh(petalGeo, petalMat, petalCount);
+  petalMesh.customDepthMaterial = _bushMatCache.petalDepth.get(petalTex.uuid);
   petalMesh.castShadow = true;
   petalMesh.receiveShadow = true;
 
