@@ -4,6 +4,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WATER_Y, clamp, terrainHeight, buildCurvedRoofGeometry, buildTaperedBranch, buildTwistedBladeGeometry } from './geometry.js';
 import { seededRandom } from './textures.js';
 import { buildSculptedRockGeometry } from './island.js';
+import {
+  attachAtmosphericShader,
+  attachFlickerEmissiveShader,
+  attachEmberPitShader,
+  attachSwordBladeShader,
+  createWindDepthMaterial
+} from './shaderEffects.js';
 
 const TAU = Math.PI * 2;
 
@@ -122,7 +129,8 @@ function makeWoodMat(pbrWood, color = BUILDINGS_CONFIG.palette.woodMid, rough = 
     color,
     roughness: rough
   });
-  return moss ? attachGroundMoss(mat, { height: 0.75, strength: 0.45, key: `wood-${color}` }) : mat;
+  if (moss) attachGroundMoss(mat, { height: 0.75, strength: 0.45, key: `wood-${color}` });
+  return attachAtmosphericShader(mat, { key: `wood-${color}`, cloudStrength: 1.0, wetnessScale: 0.58 });
 }
 
 function makeStoneMat(pbrStone, color = BUILDINGS_CONFIG.palette.stoneTint, rough = 0.88, moss = true) {
@@ -134,11 +142,12 @@ function makeStoneMat(pbrStone, color = BUILDINGS_CONFIG.palette.stoneTint, roug
     color,
     roughness: rough
   });
-  return moss ? attachGroundMoss(mat, { height: 1.05, strength: 0.62, key: `stone-${color}` }) : mat;
+  if (moss) attachGroundMoss(mat, { height: 1.05, strength: 0.62, key: `stone-${color}` });
+  return attachAtmosphericShader(mat, { key: `stone-${color}`, cloudStrength: 1.0, wetnessScale: 0.78 });
 }
 
 function makeRoofMat(pbrRoof, color = '#948682') {
-  return new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshStandardMaterial({
     map: pbrRoof.map,
     normalMap: pbrRoof.normalMap,
     normalScale: new THREE.Vector2(1.45, 1.45),
@@ -148,6 +157,7 @@ function makeRoofMat(pbrRoof, color = '#948682') {
     metalness: 0.08,
     side: THREE.DoubleSide
   });
+  return attachAtmosphericShader(mat, { key: `roof-${color}`, cloudStrength: 1.05, wetnessScale: 0.96, puddles: true });
 }
 
 function rBox(w, h, d, r = 0.03) {
@@ -174,13 +184,16 @@ function buildRibbedLanternGeo(radius = 0.22, height = 0.56) {
 export function buildRibbedPaperLantern(lanternTex, { radius = 0.22, height = 0.56, intensity = BUILDINGS_CONFIG.lanternGlowIntensity } = {}) {
   const g = new THREE.Group();
   const bodyGeo = buildRibbedLanternGeo(radius, height);
-  const bodyMat = new THREE.MeshStandardMaterial({
-    map: lanternTex,
-    emissive: BUILDINGS_CONFIG.palette.lanternGlow,
-    emissiveMap: lanternTex,
-    emissiveIntensity: intensity,
-    roughness: 0.65
-  });
+  const bodyMat = attachFlickerEmissiveShader(
+    new THREE.MeshStandardMaterial({
+      map: lanternTex,
+      emissive: BUILDINGS_CONFIG.palette.lanternGlow,
+      emissiveMap: lanternTex,
+      emissiveIntensity: intensity,
+      roughness: 0.65
+    }),
+    { key: 'chochin', speed: 4.8, amp: 0.14 }
+  );
   const body = new THREE.Mesh(bodyGeo, bodyMat);
   g.add(body);
 
@@ -205,13 +218,16 @@ export function buildRibbedPaperLantern(lanternTex, { radius = 0.22, height = 0.
  */
 export function buildCatenaryLanternString(parent, pA, pB, count, sag, pbr, lanternTex, random) {
   const group = new THREE.Group();
-  const ropeMat = new THREE.MeshStandardMaterial({
-    map: pbr.rope.map,
-    normalMap: pbr.rope.normalMap,
-    roughnessMap: pbr.rope.roughnessMap,
-    color: '#b0926e',
-    roughness: 0.92
-  });
+  const ropeMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: pbr.rope.map,
+      normalMap: pbr.rope.normalMap,
+      roughnessMap: pbr.rope.roughnessMap,
+      color: '#b0926e',
+      roughness: 0.92
+    }),
+    { key: 'lantern-rope', cloudStrength: 0.9, wetnessScale: 0.35 }
+  );
   const woodMat = makeWoodMat(pbr.wood, BUILDINGS_CONFIG.palette.woodDark, 0.88, true);
 
   // Anchor wooden posts grounded neatly at each end
@@ -283,25 +299,31 @@ export function buildTorii(parent, x, z, rotY, pbr, plaqueTex) {
   group.position.set(x, terrainHeight(x, z), z);
   group.rotation.y = rotY;
 
-  const vermilion = attachGroundMoss(
+  const vermilion = attachAtmosphericShader(
+    attachGroundMoss(
+      new THREE.MeshStandardMaterial({
+        map: pbr.wood.map,
+        normalMap: pbr.wood.normalMap,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughnessMap: pbr.wood.roughnessMap,
+        color: BUILDINGS_CONFIG.palette.vermilion,
+        roughness: 0.52,
+        metalness: 0.04
+      }),
+      { height: 1.15, strength: 0.58, key: 'torii-verm' }
+    ),
+    { key: 'torii-verm-atmo', cloudStrength: 1.0, wetnessScale: 0.72 }
+  );
+  const darkCap = attachAtmosphericShader(
     new THREE.MeshStandardMaterial({
       map: pbr.wood.map,
       normalMap: pbr.wood.normalMap,
-      normalScale: new THREE.Vector2(0.5, 0.5),
-      roughnessMap: pbr.wood.roughnessMap,
-      color: BUILDINGS_CONFIG.palette.vermilion,
-      roughness: 0.52,
-      metalness: 0.04
+      color: '#2c2220',
+      roughness: 0.56,
+      metalness: 0.08
     }),
-    { height: 1.15, strength: 0.58, key: 'torii-verm' }
+    { key: 'torii-cap', cloudStrength: 1.0, wetnessScale: 0.85 }
   );
-  const darkCap = new THREE.MeshStandardMaterial({
-    map: pbr.wood.map,
-    normalMap: pbr.wood.normalMap,
-    color: '#2c2220',
-    roughness: 0.56,
-    metalness: 0.08
-  });
   const stoneBase = makeStoneMat(pbr.stone, '#68625c', 0.9, true);
   const ropeMat = new THREE.MeshStandardMaterial({
     map: pbr.rope.map,
@@ -419,20 +441,26 @@ export function buildPagoda(parent, x, z, pbr, shojiTex, lanternTex) {
 
   const roofMat = makeRoofMat(pbr.roof, '#8b7c78');
   const timber = makeWoodMat(pbr.wood, BUILDINGS_CONFIG.palette.woodDark, 0.85, false);
-  const vermilion = new THREE.MeshStandardMaterial({
-    map: pbr.wood.map,
-    normalMap: pbr.wood.normalMap,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    color: BUILDINGS_CONFIG.palette.vermilion,
-    roughness: 0.56
-  });
-  const shojiMat = new THREE.MeshStandardMaterial({
-    map: shojiTex,
-    emissive: BUILDINGS_CONFIG.palette.lanternGlow,
-    emissiveMap: shojiTex,
-    emissiveIntensity: BUILDINGS_CONFIG.pagoda.shojiEmissiveIntensity,
-    roughness: 0.8
-  });
+  const vermilion = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: pbr.wood.map,
+      normalMap: pbr.wood.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      color: BUILDINGS_CONFIG.palette.vermilion,
+      roughness: 0.56
+    }),
+    { key: 'pagoda-verm', cloudStrength: 1.0, wetnessScale: 0.65 }
+  );
+  const shojiMat = attachFlickerEmissiveShader(
+    new THREE.MeshStandardMaterial({
+      map: shojiTex,
+      emissive: BUILDINGS_CONFIG.palette.lanternGlow,
+      emissiveMap: shojiTex,
+      emissiveIntensity: BUILDINGS_CONFIG.pagoda.shojiEmissiveIntensity,
+      roughness: 0.8
+    }),
+    { key: 'pagoda-shoji', speed: 2.3, amp: 0.1 }
+  );
   const stoneMat = makeStoneMat(pbr.stone, '#847c74', 0.9, true);
   const gold = new THREE.MeshStandardMaterial({ color: BUILDINGS_CONFIG.palette.brass, roughness: 0.28, metalness: 0.84 });
 
@@ -614,14 +642,17 @@ export function buildBridge(parent, x, z, rotY, pbr, lanternTex, random) {
   // 20 individual beveled planks with subtle per-plank angle & tint jitter!
   const plankCount = BUILDINGS_CONFIG.bridge.plankCount;
   const plankGeo = rBox((L / plankCount) * 0.86, 0.12, W + 0.38, 0.02);
-  const plankMat = new THREE.MeshStandardMaterial({
-    map: pbr.wood.map,
-    normalMap: pbr.wood.normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughnessMap: pbr.wood.roughnessMap,
-    color: '#ffffff',
-    roughness: 0.84
-  });
+  const plankMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: pbr.wood.map,
+      normalMap: pbr.wood.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: pbr.wood.roughnessMap,
+      color: '#ffffff',
+      roughness: 0.84
+    }),
+    { key: 'bridge-plank', cloudStrength: 1.0, wetnessScale: 0.86 }
+  );
   const planks = new THREE.InstancedMesh(plankGeo, plankMat, plankCount);
   planks.castShadow = true; planks.receiveShadow = true;
   const dummy = new THREE.Object3D();
@@ -724,12 +755,15 @@ export function buildStoneLantern(parent, x, z, pbr, withLight = false) {
   });
   const glow = new THREE.Mesh(
     rBox(0.28, 0.32, 0.28, 0.04),
-    new THREE.MeshStandardMaterial({
-      color: '#fff1d2',
-      emissive: BUILDINGS_CONFIG.palette.lanternGlow,
-      emissiveIntensity: 3.4,
-      roughness: 0.45
-    })
+    attachFlickerEmissiveShader(
+      new THREE.MeshStandardMaterial({
+        color: '#fff1d2',
+        emissive: BUILDINGS_CONFIG.palette.lanternGlow,
+        emissiveIntensity: 3.4,
+        roughness: 0.45
+      }),
+      { key: 'toro-glow', speed: 5.4, amp: 0.16, phaseOffset: x * 0.6 + z * 0.8 }
+    )
   );
   glow.position.y = fireY;
   group.add(glow);
@@ -765,14 +799,33 @@ export function buildBambooGrove(parent, x, z, random, count = 20, bambooLeafTex
   group.position.set(x, terrainHeight(x, z), z);
   const stems = [];
 
-  const stalkMat = new THREE.MeshStandardMaterial({ color: '#5c7c32', roughness: 0.52, metalness: 0.02 });
-  const nodeMat = new THREE.MeshStandardMaterial({ color: '#8ca052', roughness: 0.62 });
-  const leafMat = new THREE.MeshStandardMaterial({
-    map: bambooLeafTex,
-    alphaTest: 0.42,
-    side: THREE.DoubleSide,
-    roughness: 0.82
-  });
+  const stalkMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({ color: '#5c7c32', roughness: 0.52, metalness: 0.02 }),
+    { key: 'bamboo-stalk', cloudStrength: 0.95, wetnessScale: 0.72, windAmp: 0.28, windFreq: 1.05, windHeightBase: 0.0, windHeightSpan: 8.5 }
+  );
+  const nodeMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({ color: '#8ca052', roughness: 0.62 }),
+    { key: 'bamboo-node', cloudStrength: 0.95, wetnessScale: 0.65, windAmp: 0.28, windFreq: 1.05, windHeightBase: 0.0, windHeightSpan: 8.5 }
+  );
+  const leafMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: bambooLeafTex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.82
+    }),
+    {
+      key: 'bamboo-leaf',
+      cloudStrength: 0.95,
+      wetnessScale: 0.28,
+      windAmp: 0.14,
+      windFreq: 1.65,
+      windHeightBase: -0.7,
+      windHeightSpan: 1.5,
+      backlightColor: '#b9d464',
+      backlightStrength: 0.22
+    }
+  );
   const leafGeo = new THREE.PlaneGeometry(1.55, 1.55);
 
   const leafMatrices = [];
@@ -856,8 +909,12 @@ export function buildBambooGrove(parent, x, z, random, count = 20, bambooLeafTex
 
   if (leafMatrices.length) {
     const leafInst = new THREE.InstancedMesh(leafGeo, leafMat, leafMatrices.length);
+    leafInst.customDepthMaterial = createWindDepthMaterial(bambooLeafTex, {
+      alphaTest: 0.42, windAmp: 0.14, windFreq: 1.65, windHeightBase: -0.7, windHeightSpan: 1.5, key: 'bamboo-leaf'
+    });
     leafInst.castShadow = true;
     leafInst.receiveShadow = true;
+    leafInst.userData.keepShadow = true;
     leafMatrices.forEach((m, i) => {
       leafInst.setMatrixAt(i, m);
       leafInst.setColorAt(i, leafColors[i]);
@@ -927,14 +984,31 @@ export function buildGreenTree(parent, x, z, scale = 1, variant = 0, pbr, leafCa
   const cardCount = vType === 1 ? 120 : 145;
   const cardSize = vType === 1 ? 1.45 : 1.68;
   const leafGeo = new THREE.PlaneGeometry(cardSize, cardSize);
-  const leafMat = new THREE.MeshStandardMaterial({
-    map: leafCardTex,
-    alphaTest: 0.46,
-    side: THREE.DoubleSide,
-    roughness: 0.84
-  });
+  const leafMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: leafCardTex,
+      alphaTest: 0.46,
+      side: THREE.DoubleSide,
+      roughness: 0.84
+    }),
+    {
+      key: `green-leaf-${vType}`,
+      cloudStrength: 0.95,
+      wetnessScale: 0.22,
+      windAmp: 0.13,
+      windFreq: 1.5,
+      windHeightBase: -0.8,
+      windHeightSpan: 1.6,
+      backlightColor: '#bfd468',
+      backlightStrength: 0.2
+    }
+  );
   const leaves = new THREE.InstancedMesh(leafGeo, leafMat, cardCount);
+  leaves.customDepthMaterial = createWindDepthMaterial(leafCardTex, {
+    alphaTest: 0.46, windAmp: 0.13, windFreq: 1.5, windHeightBase: -0.8, windHeightSpan: 1.6, key: `green-leaf-${vType}`
+  });
   leaves.castShadow = true; leaves.receiveShadow = true;
+  leaves.userData.keepShadow = true;
 
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
@@ -1077,10 +1151,12 @@ export function buildSwordCourtyard(parent, x, z, pbr, assets) {
 
   const pitDisc = new THREE.Mesh(
     new THREE.CircleGeometry(1.95, 28),
-    new THREE.MeshStandardMaterial({
-      map: assets.emberPit, emissive: '#ff7028', emissiveMap: assets.emberPit,
-      emissiveIntensity: 1.45, transparent: true, roughness: 0.9
-    })
+    attachEmberPitShader(
+      new THREE.MeshStandardMaterial({
+        map: assets.emberPit, emissive: '#ff7028', emissiveMap: assets.emberPit,
+        emissiveIntensity: 1.45, transparent: true, roughness: 0.9
+      })
+    )
   );
   pitDisc.rotation.x = -Math.PI / 2; pitDisc.position.set(0.25, 0.215, -0.15);
   group.add(pitDisc);
@@ -1126,10 +1202,12 @@ export function buildSwordCourtyard(parent, x, z, pbr, assets) {
   swordHolder.position.set(0.32, 0.25, -0.18);
   swordHolder.rotation.set(-0.08, 0.25, -0.22);
 
-  const bladeMat = new THREE.MeshStandardMaterial({
-    color: '#cf715f', metalness: 0.84, roughness: 0.22,
-    emissive: '#752014', emissiveIntensity: 0.24
-  });
+  const bladeMat = attachSwordBladeShader(
+    new THREE.MeshStandardMaterial({
+      color: '#cf715f', metalness: 0.84, roughness: 0.22,
+      emissive: '#752014', emissiveIntensity: 0.24
+    })
+  );
   const blade = new THREE.Mesh(buildTwistedBladeGeometry(2.65, 0.21, 0.11, 1.55, 48), bladeMat);
   blade.castShadow = true; swordHolder.add(blade);
 
