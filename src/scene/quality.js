@@ -67,6 +67,7 @@ function isPlainSolidStandard(m) {
   if (!m || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) return false;
   if (m.map || m.normalMap || m.roughnessMap || m.bumpMap || m.emissiveMap) return false;
   if (m.transparent) return false;
+  if (m.userData?.shaderUniforms || m.userData?.windUniforms) return false;
   if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.05 && m.emissiveIntensity > 0.5) return false;
   if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return false;
   if (m.customProgramCacheKey && m.customProgramCacheKey() !== '') return false;
@@ -134,8 +135,8 @@ export function pruneShadowCasters(root) {
   root.traverse((o) => {
     if (!o.isMesh || !o.castShadow) return;
     if (o.isInstancedMesh) {
-      // Keep shadow casting ONLY on hero sakura blossom cards (count >= 400); prune small bushes/tufts/reeds/pebbles/leaves!
-      if (o.count < 400) {
+      // Keep shadow casting on hero sakura blossom cards (count >= 400) and explicitly tagged moving foliage casters.
+      if (o.count < 400 && !o.userData?.keepShadow) {
         o.castShadow = false;
         pruned++;
         return;
@@ -264,8 +265,8 @@ export function mergeIdenticalInstancedMeshes(root) {
     if (!o.isInstancedMesh || !o.visible || o.count <= 0) return;
     if (Array.isArray(o.material)) return;
     const m = o.material;
-    // Skip animated shader materials (sakura wind, grass wind, rain, water)
-    if (m.isShaderMaterial || m.userData?.windUniforms || o.customDepthMaterial) return;
+    // Skip animated shader materials (sakura wind, grass wind, atmospheric shaders, rain, water)
+    if (m.isShaderMaterial || m.userData?.windUniforms || m.userData?.shaderUniforms || o.customDepthMaterial) return;
     // Skip dynamic particle/petal/firefly/spray meshes (they rewrite instanceMatrix every frame)
     if (o.userData?.noMerge || o.parent?.userData?.noMerge) return;
     // Skip non-card geometries that differ widely
