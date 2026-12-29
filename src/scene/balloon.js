@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { terrainHeight } from './geometry.js';
 import { seededRandom } from './textures.js';
+import { SHARED_SHADER_UNIFORMS, attachAtmosphericShader } from './shaderEffects.js';
 
 const TAU = Math.PI * 2;
 
@@ -479,17 +480,24 @@ export function buildHeroBalloon(parent, pbr, sunDir, photoUrl = './media/profil
     clearcoat: 0.0
   });
 
-  // Subtle warm inner burner glow rising from mouth + backlight translucency (strictly below bloom threshold!)
-  const glowUniforms = { uBurnerPulse: { value: 1.0 } };
+  // Subtle warm inner burner glow rising from mouth + gentle wind fabric ripple + live sunlit silk translucency!
+  const glowUniforms = {
+    uBurnerPulse: { value: 1.0 },
+    uEnvTime: SHARED_SHADER_UNIFORMS.uTime,
+    uEnvSunDir: SHARED_SHADER_UNIFORMS.uSunDir
+  };
   envelopeMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, glowUniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vEnvT;\nvarying vec3 vEnvSunDir;')
+      .replace('#include <common>', '#include <common>\nuniform float uEnvTime;\nuniform vec3 uEnvSunDir;\nvarying float vEnvT;\nvarying vec3 vEnvSunDir;')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vEnvT = uv.y;
-        vEnvSunDir = normalize(mat3(viewMatrix) * vec3(${sunDir.x.toFixed(4)}, ${sunDir.y.toFixed(4)}, ${sunDir.z.toFixed(4)}));`
+        float _silkEnv = sin(uv.y * 3.14159);
+        float _silkRip = (sin(uv.x * 62.8318 + uEnvTime * 1.45 + uv.y * 7.0) * 0.016 + cos(uv.y * 16.0 - uEnvTime * 1.1) * 0.011) * _silkEnv;
+        transformed += normalize(objectNormal) * _silkRip;
+        vEnvSunDir = normalize(mat3(viewMatrix) * uEnvSunDir);`
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uBurnerPulse;\nvarying float vEnvT;\nvarying vec3 vEnvSunDir;')
@@ -501,10 +509,11 @@ export function buildHeroBalloon(parent, pbr, sunDir, photoUrl = './media/profil
         totalEmissiveRadiance += vec3(0.95, 0.45, 0.14) * _mouthGlow;
         // Subtle silk sunlight translucency when backlit
         float _back = pow(clamp(dot(normalize(vViewPosition), -vEnvSunDir), 0.0, 1.0), 3.0);
-        totalEmissiveRadiance += vec3(0.24, 0.12, 0.08) * _back;`
+        totalEmissiveRadiance += vec3(0.26, 0.13, 0.08) * _back;`
       );
   };
-  envelopeMat.customProgramCacheKey = () => 'sakura-balloon-fabric-v1';
+  envelopeMat.customProgramCacheKey = () => 'sakura-balloon-fabric-v3';
+  attachAtmosphericShader(envelopeMat, { key: 'balloon-env', cloudStrength: 0.62, wetnessScale: 0.22 });
 
   const envelope = new THREE.Mesh(buildQuiltedBalloonGeometry(), envelopeMat);
   envelope.castShadow = true;
@@ -531,19 +540,22 @@ export function buildHeroBalloon(parent, pbr, sunDir, photoUrl = './media/profil
 
   // Conforming fabric banner patch (front + rear) with matching weave sheen!
   const bannerGeo = buildConformingBannerGeo();
-  const bannerMat = new THREE.MeshPhysicalMaterial({
-    map: bannerTex,
-    normalMap: pbr.balloonFabric.normalMap,
-    normalScale: new THREE.Vector2(0.45, 0.45),
-    roughness: 0.72,
-    metalness: 0.0,
-    sheen: 0.45,
-    sheenRoughness: 0.8,
-    sheenColor: new THREE.Color('#f6dfe2'),
-    transparent: true,
-    depthWrite: false,
-    clearcoat: 0.0
-  });
+  const bannerMat = attachAtmosphericShader(
+    new THREE.MeshPhysicalMaterial({
+      map: bannerTex,
+      normalMap: pbr.balloonFabric.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.72,
+      metalness: 0.0,
+      sheen: 0.45,
+      sheenRoughness: 0.8,
+      sheenColor: new THREE.Color('#f6dfe2'),
+      transparent: true,
+      depthWrite: false,
+      clearcoat: 0.0
+    }),
+    { key: 'balloon-banner', cloudStrength: 0.55, wetnessScale: 0.18, backlightColor: '#f6d5c0', backlightStrength: 0.08 }
+  );
   const bannerFront = new THREE.Mesh(bannerGeo, bannerMat);
   bannerFront.renderOrder = 2;
   const bannerRear = new THREE.Mesh(bannerGeo, bannerMat);
@@ -576,14 +588,17 @@ export function buildHeroBalloon(parent, pbr, sunDir, photoUrl = './media/profil
   loadRing.rotation.x = Math.PI / 2; loadRing.position.y = loadRingY;
   root.add(loadRing);
 
-  const ropeMat = new THREE.MeshStandardMaterial({
-    map: pbr.rope.map,
-    normalMap: pbr.rope.normalMap,
-    normalScale: new THREE.Vector2(1.4, 1.4),
-    roughnessMap: pbr.rope.roughnessMap,
-    color: '#9c8260',
-    roughness: 0.92
-  });
+  const ropeMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: pbr.rope.map,
+      normalMap: pbr.rope.normalMap,
+      normalScale: new THREE.Vector2(1.4, 1.4),
+      roughnessMap: pbr.rope.roughnessMap,
+      color: '#9c8260',
+      roughness: 0.92
+    }),
+    { key: 'balloon-rope', cloudStrength: 0.8, wetnessScale: 0.3 }
+  );
 
   // 12 short suspension cables from mouth ring to forged load ring
   for (let i = 0; i < 12; i++) {
@@ -643,13 +658,16 @@ export function buildHeroBalloon(parent, pbr, sunDir, photoUrl = './media/profil
     [-18.8, 8.6]   // SW outer corner (clear left of Torii!)
   ];
 
-  const woodMat = new THREE.MeshStandardMaterial({
-    map: pbr.wood.map,
-    normalMap: pbr.wood.normalMap,
-    roughnessMap: pbr.wood.roughnessMap,
-    color: BALLOON_CONFIG.palette.woodDark,
-    roughness: 0.9
-  });
+  const woodMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: pbr.wood.map,
+      normalMap: pbr.wood.normalMap,
+      roughnessMap: pbr.wood.roughnessMap,
+      color: BALLOON_CONFIG.palette.woodDark,
+      roughness: 0.9
+    }),
+    { key: 'balloon-post', cloudStrength: 1.0, wetnessScale: 0.55 }
+  );
   const bollardMat = new THREE.MeshStandardMaterial({ color: '#45403c', roughness: 0.65, metalness: 0.55 });
 
   const dynamicRopes = [];
