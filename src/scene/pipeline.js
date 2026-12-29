@@ -39,9 +39,10 @@ export const PIPELINE_CONFIG = {
     distance: 78,
     shadowMapDesktop: 2048,
     shadowMapMobile: 1024,
-    shadowBias: -0.0002,
-    shadowNormalBias: 0.02,
-    shadowBounds: { left: -32, right: 32, top: 48, bottom: -28, near: 12, far: 145 }
+    shadowBias: -0.00025,
+    shadowNormalBias: 0.028,
+    shadowRadius: 2.6,
+    shadowBounds: { left: -34, right: 34, top: 56, bottom: -30, near: 10, far: 155 }
   },
   fill: {
     color: '#8FA6D6',
@@ -122,9 +123,8 @@ export function createRenderer(canvas, { isMobile = false } = {}) {
   // Tone mapping happens once at the end inside EffectComposer.
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = true;
   // Required so post-processing multi-pass totals remain accurate per frame.
   renderer.info.autoReset = false;
   return renderer;
@@ -149,6 +149,7 @@ export function setupLighting(scene, { isMobile = false } = {}) {
   sun.shadow.camera.far = b.far;
   sun.shadow.bias = PIPELINE_CONFIG.sun.shadowBias;
   sun.shadow.normalBias = PIPELINE_CONFIG.sun.shadowNormalBias;
+  sun.shadow.radius = PIPELINE_CONFIG.sun.shadowRadius ?? 2.5;
   scene.add(sun, sun.target);
 
   // Cool sky fill from opposite side of the sun (no shadows).
