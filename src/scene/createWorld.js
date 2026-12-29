@@ -39,9 +39,18 @@ import {
   createWaterTextures,
   buildWaterfall,
   createPondWaterMaterial,
+  buildPondDiscGeometry,
+  buildStreamRibbonGeometry,
   buildWaterfallSources,
   buildPondBedDetails
 } from './water.js';
+import {
+  syncSharedUniforms,
+  sampleWaterWaveHeight,
+  attachAtmosphericShader,
+  attachCrystalShader,
+  createAnimatedFlameMaterial
+} from './shaderEffects.js';
 import {
   createBuildingAssets,
   buildTorii,
@@ -391,8 +400,14 @@ function makeCliffVines(parent, random) {
 
 // Pondside cattails / reeds framing the water edge naturally!
 function makePondReeds(parent, random) {
-  const stalkMat = mat('#4e8438', 0.85);
-  const headMat = mat('#5c3926', 0.92);
+  const stalkMat = attachAtmosphericShader(
+    mat('#4e8438', 0.85),
+    { key: 'pond-reed-stalk', cloudStrength: 0.95, wetnessScale: 0.45, windAmp: 0.14, windFreq: 1.45, windHeightBase: -0.5, windHeightSpan: 1.2, backlightColor: '#c2da6c', backlightStrength: 0.16 }
+  );
+  const headMat = attachAtmosphericShader(
+    mat('#5c3926', 0.92),
+    { key: 'pond-reed-head', cloudStrength: 0.95, wetnessScale: 0.35 }
+  );
   const clusters = [[-1.6, -1.2], [-2.2, -4.5], [1.4, -7.2], [7.8, -5.6], [8.2, -1.8], [5.8, -0.4], [10.6, 11.4]];
   clusters.forEach(([cx, cz]) => {
     for (let i = 0; i < 6; i++) {
@@ -633,15 +648,15 @@ function makeCampfire(parent, x, z) {
     st.scale.set(1.2, 0.7, 1.0); group.add(st);
   }
   const flameOuter = new THREE.Mesh(
-    new THREE.ConeGeometry(0.38, 1.0, 6),
-    new THREE.MeshStandardMaterial({ color: '#ff9640', emissive: '#ff7820', emissiveIntensity: 3.0, roughness: 0.4 })
+    new THREE.ConeGeometry(0.38, 1.0, 12, 6, true),
+    createAnimatedFlameMaterial({ inner: false })
   );
-  flameOuter.position.y = 0.5;
+  flameOuter.position.y = 0.52;
   const flameInner = new THREE.Mesh(
-    new THREE.ConeGeometry(0.2, 0.65, 5),
-    new THREE.MeshStandardMaterial({ color: '#fff2be', emissive: '#ffd270', emissiveIntensity: 3.8, roughness: 0.3 })
+    new THREE.ConeGeometry(0.22, 0.72, 10, 5, true),
+    createAnimatedFlameMaterial({ inner: true })
   );
-  flameInner.position.y = 0.38;
+  flameInner.position.y = 0.4;
   group.add(flameOuter, flameInner);
 
   const fireLight = new THREE.PointLight('#FFA64D', 9.0, 16, 1.5);
@@ -708,7 +723,13 @@ function makeLilyPad(parent, x, z, radius = 0.62, color = '#4c8f4f', flower = '#
   group.position.set(x, WATER_Y + 0.03, z);
   group.userData.baseY = group.position.y;
   group.rotation.y = (x * 1.7 + z * 0.8) % TAU;
-  const leaf = new THREE.Mesh(new THREE.CircleGeometry(radius, 24, 0.25, TAU - 0.5), new THREE.MeshStandardMaterial({ color, roughness: 0.78, side: THREE.DoubleSide }));
+  const leaf = new THREE.Mesh(
+    new THREE.CircleGeometry(radius, 24, 0.25, TAU - 0.5),
+    attachAtmosphericShader(
+      new THREE.MeshStandardMaterial({ color, roughness: 0.42, side: THREE.DoubleSide }),
+      { key: `lily-pad-${color}`, cloudStrength: 0.95, wetnessScale: 0.85 }
+    )
+  );
   leaf.rotation.x = -Math.PI / 2; group.add(leaf);
   if (flower) {
     const c = new THREE.Mesh(new THREE.SphereGeometry(0.06, 7, 5), mat('#e3ba56', 0.7));
@@ -772,7 +793,9 @@ function makeRainSystem(scene, random) {
 function makeCrystalCluster(parent, x, y, z) {
   const group = new THREE.Group();
   group.position.set(x, y, z);
-  const cMat = new THREE.MeshStandardMaterial({ color: '#c89cff', emissive: '#9452f2', emissiveIntensity: 0.85, roughness: 0.18, metalness: 0.2, flatShading: true });
+  const cMat = attachCrystalShader(
+    new THREE.MeshStandardMaterial({ color: '#c89cff', emissive: '#9452f2', emissiveIntensity: 0.78, roughness: 0.16, metalness: 0.22, flatShading: true })
+  );
   for (let i = 0; i < 5; i++) {
     const shard = new THREE.Mesh(new THREE.ConeGeometry(0.2 + i * 0.04, 1.15 + (i % 2) * 0.45, 5), cMat);
     shard.position.set((i - 2) * 0.24, 0, (i % 2) * 0.16);
@@ -857,7 +880,8 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
   configureOrbitControls(controls);
 
   // Golden-hour sun matching HDR sky + cool opposite fill (no ambient/hemisphere lights — HDR sky provides IBL).
-  const { sun, sunDir } = setupLighting(scene, { isMobile });
+  const { sun, fill, sunDir } = setupLighting(scene, { isMobile });
+  syncSharedUniforms({ elapsed: 0, sunDir });
 
   const random = seededRandom(20261222);
 
@@ -974,16 +998,16 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
   // Grand fabric Hot-Air Balloon (<= 0.7 D width, 20 quilted panels, dynamic PBR ropes!)
   const heroBalloon = makeHeroBalloon(world, pbr, sunDir);
 
-  // Pond & outflow stream: dual scrolling normal maps, HDR sky reflection, crystal-clear edges, koi/rain ripples!
+  // Pond & outflow stream: subdivided Gerstner waves, Fresnel + golden sun glints, plunge foam, caustics, rain & koi wakes!
   const waterTex = createWaterTextures();
-  const waterMat = createPondWaterMaterial(waterTex, { isStream: false });
-  const streamMat = createPondWaterMaterial(waterTex, { isStream: true });
-  const pond = new THREE.Mesh(new THREE.CircleGeometry(1, 56), waterMat);
+  const waterMat = createPondWaterMaterial(waterTex, { isStream: false, isXYPlane: true });
+  const streamMat = createPondWaterMaterial(waterTex, { isStream: true, isXYPlane: true });
+  const pond = new THREE.Mesh(buildPondDiscGeometry(64, 24), waterMat);
   pond.rotation.x = -Math.PI / 2; pond.scale.set(6.0, 4.5, 1); pond.position.set(3.2, WATER_Y, -3.4);
   pond.userData.hotspot = 'experience'; world.add(pond);
   // Build river ribbon in XY (y = -z) with clean 0..1 UVs so rotation.x = -Math.PI / 2
   // keeps pond/stream normals and ripples aligned, stopping strictly inside the cliff rim.
-  const zSteps = 28;
+  const zSteps = 32;
   const zStart = -2.0;
   const zEnd = 14.38;
   const sPos = [];
@@ -1021,16 +1045,19 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
   buildPondBedDetails(world, random);
   buildWaterfallSources(world, waterMat, floatingRockMat, UPPER_CENTER, MINI_CENTER, random, pbr.cliff);
   makePondReeds(world, random);
-  // Wet darkened glistening stones ringing the pond shoreline!
-  const wetRimMat = new THREE.MeshStandardMaterial({
-    map: pbr.cliff.map,
-    normalMap: pbr.cliff.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
-    roughnessMap: pbr.cliff.roughnessMap,
-    color: '#524840',
-    roughness: 0.22,
-    metalness: 0.05
-  });
+  // Wet darkened glistening stones ringing the pond shoreline (with waterline caustics & cloud shadows!)
+  const wetRimMat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: pbr.cliff.map,
+      normalMap: pbr.cliff.normalMap,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: pbr.cliff.roughnessMap,
+      color: '#524840',
+      roughness: 0.2,
+      metalness: 0.06
+    }),
+    { key: 'wet-rim', cloudStrength: 1.0, wetnessScale: 0.96, causticsNearWater: true, waterY: WATER_Y }
+  );
   const boulderGeos = [0, 2, 4].map((v) => buildSculptedRockGeometry(v, 0.65, 2));
   for (let i = 0; i < 22; i++) {
     const a = (i / 22) * TAU + random() * 0.16;
@@ -1050,14 +1077,17 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
   const pierGroup = new THREE.Group();
   pierGroup.position.set(-1.3, WATER_Y + 0.28, -2.5);
   pierGroup.rotation.y = 0.25;
-  const pierWood = new THREE.MeshStandardMaterial({ map: assets.wood.map, bumpMap: assets.wood.bumpMap, bumpScale: 0.06, color: '#9c6c4a', roughness: 0.86 });
+  const pierWood = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({ map: assets.wood.map, bumpMap: assets.wood.bumpMap, bumpScale: 0.06, color: '#9c6c4a', roughness: 0.86 }),
+    { key: 'pier-wood', cloudStrength: 1.0, wetnessScale: 0.84, causticsNearWater: true, waterY: WATER_Y }
+  );
   for (let i = 0; i < 7; i++) {
     addBox(pierGroup, [0.36, 0.08, 1.55], [i * 0.42, 0, 0], pierWood);
   }
   [-0.5, 2.2].forEach((px) => [-0.65, 0.65].forEach((pz) => addCyl(pierGroup, 0.08, 0.09, 1.0, [px, -0.32, pz], '#4a3122', 6)));
   world.add(pierGroup);
   // Fallen mossy log nestled beside the bamboo trail.
-  const logMat = mat('#5c4130', 0.92);
+  const logMat = attachAtmosphericShader(mat('#5c4130', 0.92), { key: 'moss-log', cloudStrength: 1.0, wetnessScale: 0.68 });
   const mossLog = addCyl(world, 0.24, 0.32, 3.4, [-12.2, terrainHeight(-12.2, 0.6) + 0.16, 0.6], logMat, 7);
   mossLog.rotation.z = Math.PI / 2 - 0.08;
   mossLog.rotation.y = 0.52;
@@ -1711,6 +1741,26 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
     }
 
     if (!reducedMotion) {
+      // Gentle living golden-hour solar sweep: rotates real cast shadows, HDR sky glow, cloud gobos, and water speculars in lockstep!
+      const sunDeltaAz = Math.sin(elapsed * 0.095) * 0.14; // Calm ±8° golden-hour arc (~66s cycle)
+      const sunAz = PIPELINE_CONFIG.sun.azimuthRad + sunDeltaAz;
+      const sunElDeg = PIPELINE_CONFIG.sun.elevationDeg + Math.sin(elapsed * 0.065) * 1.9;
+      const sunElRad = THREE.MathUtils.degToRad(sunElDeg);
+      const cosE = Math.cos(sunElRad);
+      sunDir.set(Math.cos(sunAz) * cosE, Math.sin(sunElRad), Math.sin(sunAz) * cosE).normalize();
+      sun.position.copy(sunDir).multiplyScalar(PIPELINE_CONFIG.sun.distance);
+      sun.position.y += 10;
+      const fillAz = sunAz + Math.PI;
+      const fillEl = THREE.MathUtils.degToRad(PIPELINE_CONFIG.fill.elevationDeg);
+      fill.position.set(
+        Math.cos(fillAz) * Math.cos(fillEl) * PIPELINE_CONFIG.fill.distance,
+        Math.sin(fillEl) * PIPELINE_CONFIG.fill.distance + 8,
+        Math.sin(fillAz) * Math.cos(fillEl) * PIPELINE_CONFIG.fill.distance
+      );
+      hdri.setSkyYaw(PIPELINE_CONFIG.skyYaw - sunDeltaAz);
+      weatherSys.setSunDir?.(sunDir);
+      syncSharedUniforms({ elapsed, sunDir });
+
       waterMat.userData.uniforms.uTime.value = elapsed;
       streamMat.userData.uniforms.uTime.value = elapsed;
       for (let k = 0; k < Math.min(3, koi.length); k++) {
@@ -1752,7 +1802,16 @@ export function createWorld({ onSelect, onBeforeArrive, onBackgroundClick }) {
       }
       bambooGrove.stems.forEach(({ stemGroup, baseZ = 0, phase, sway }) => { stemGroup.rotation.z = baseZ + Math.sin(elapsed * 0.65 + phase) * sway; });
       wildlifeSys.update(delta, elapsed);
-      lilyPads.forEach((p, i) => { p.position.y = p.userData.baseY + Math.sin(elapsed * 0.8 + i) * 0.02; });
+      lilyPads.forEach((p, i) => {
+        const px = p.position.x;
+        const pz = p.position.z;
+        const h0 = sampleWaterWaveHeight(px, pz, elapsed);
+        const hx = sampleWaterWaveHeight(px + 0.25, pz, elapsed);
+        const hz = sampleWaterWaveHeight(px, pz + 0.25, elapsed);
+        p.position.y = p.userData.baseY + h0;
+        p.rotation.z = clamp((h0 - hx) * 1.45, -0.14, 0.14);
+        p.rotation.x = clamp((hz - h0) * 1.45, -0.14, 0.14) + Math.sin(elapsed * 0.7 + i) * 0.01;
+      });
       meadowFlora.update(elapsed);
     }
 
