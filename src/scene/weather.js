@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WATER_Y, terrainHeight, fbm } from './geometry.js';
 import { seededRandom } from './textures.js';
+import { syncSharedUniforms } from './shaderEffects.js';
 
 const TAU = Math.PI * 2;
 
@@ -430,6 +431,11 @@ export function buildWeatherSystem(scene, world, sunDir, random, { isMobile = fa
     if (waterMat?.userData?.uniforms?.uRainIntensity) {
       waterMat.userData.uniforms.uRainIntensity.value = rainEnabled ? 1.0 : 0.0;
     }
+    syncSharedUniforms({
+      wetness: rainEnabled ? 0.56 : 0.1,
+      cloudStrength: rainEnabled ? 0.38 : 0.24,
+      rainIntensity: rainEnabled ? 1.0 : 0.0
+    });
   };
   applyWetness(true);
 
@@ -443,6 +449,16 @@ export function buildWeatherSystem(scene, world, sunDir, random, { isMobile = fa
     get rainEnabled() { return rainEnabled; },
     setRainEnabled: applyWetness,
     setRainOpacity(v) { rainMat.uniforms.uOpacity.value = v; },
+    setSunDir(dir) {
+      if (!dir) return;
+      for (let i = 0; i < clouds.materials.length; i++) {
+        clouds.materials[i].uniforms.uSunDir.value.copy(dir);
+      }
+      rainMat.uniforms.uSunDir.value.copy(dir);
+      ridges.children.forEach((m) => {
+        if (m.material?.uniforms?.uSunDir) m.material.uniforms.uSunDir.value.copy(dir);
+      });
+    },
     update(delta, elapsed, cameraPos, motionScale = 1.0) {
       for (let i = 0; i < clouds.materials.length; i++) {
         clouds.materials[i].uniforms.uTime.value = elapsed * motionScale;
