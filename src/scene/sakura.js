@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WATER_Y, clamp, terrainHeight } from './geometry.js';
 import { seededRandom } from './textures.js';
+import { SHARED_SHADER_UNIFORMS, attachAtmosphericShader } from './shaderEffects.js';
 
 const TAU = Math.PI * 2;
 
@@ -332,7 +333,11 @@ export function createSakuraBarkMaterial(barkPbr) {
       );
   };
   mat.customProgramCacheKey = () => 'sakura-bark-moss-v1';
-  return mat;
+  return attachAtmosphericShader(mat, {
+    key: 'sakura-bark',
+    cloudStrength: 0.95,
+    wetnessScale: 0.52
+  });
 }
 
 /**
@@ -356,7 +361,7 @@ function createBlossomMaterial(tex, sunDir, treePhase) {
   const uniforms = {
     uTime: { value: 0 },
     uTreePhase: { value: treePhase },
-    uSunWorldDir: { value: sunDir.clone().normalize() }
+    uSunWorldDir: SHARED_SHADER_UNIFORMS.uSunDir
   };
 
   const mat = new THREE.MeshStandardMaterial({
@@ -375,6 +380,7 @@ function createBlossomMaterial(tex, sunDir, treePhase) {
         `#include <common>
         uniform float uTime;
         uniform float uTreePhase;
+        uniform vec3 uSunWorldDir;
         attribute vec3 aClumpNormal;
         attribute float aSunRim;
         varying vec3 vClumpViewNormal;
@@ -390,7 +396,7 @@ function createBlossomMaterial(tex, sunDir, treePhase) {
         vClumpViewNormal = normalize( normalMatrix * normalize(aClumpNormal) );
         transformedNormal = vClumpViewNormal;
         vSunRim = aSunRim;
-        vSunViewDir = normalize( mat3(viewMatrix) * vec3(${sunDir.x.toFixed(4)}, ${sunDir.y.toFixed(4)}, ${sunDir.z.toFixed(4)}) );`
+        vSunViewDir = normalize( mat3(viewMatrix) * uSunWorldDir );`
       )
       .replace(
         '#include <worldpos_vertex>',
@@ -428,7 +434,12 @@ function createBlossomMaterial(tex, sunDir, treePhase) {
         totalEmissiveRadiance += vec3(0.32, 0.10, 0.16) * _edgeGlow;`
       );
   };
-  mat.customProgramCacheKey = () => `sakura-blossom-card-v1-${treePhase.toFixed(1)}`;
+  mat.customProgramCacheKey = () => `sakura-blossom-card-v2-${treePhase.toFixed(1)}`;
+  attachAtmosphericShader(mat, {
+    key: `blossom-${treePhase.toFixed(1)}`,
+    cloudStrength: 0.9,
+    wetnessScale: 0.16
+  });
 
   // Matching animated customDepthMaterial so dappled blossom shadows sway too!
   const depthMat = new THREE.MeshDepthMaterial({
@@ -822,12 +833,15 @@ export function createFallingPetalSystem(parent, petalTex, random, { isMobile = 
  */
 export function scatterPetalsOnLandmarks(parent, petalTex, random, { roofTiers = null, bridgeDef = null } = {}) {
   const geo = buildCurvedPetalGeo();
-  const mat = new THREE.MeshStandardMaterial({
-    map: petalTex,
-    alphaTest: 0.35,
-    side: THREE.DoubleSide,
-    roughness: 0.8
-  });
+  const mat = attachAtmosphericShader(
+    new THREE.MeshStandardMaterial({
+      map: petalTex,
+      alphaTest: 0.35,
+      side: THREE.DoubleSide,
+      roughness: 0.8
+    }),
+    { key: 'landmark-petals', cloudStrength: 1.0, wetnessScale: 0.38 }
+  );
 
   const matrices = [];
   const colors = [];
